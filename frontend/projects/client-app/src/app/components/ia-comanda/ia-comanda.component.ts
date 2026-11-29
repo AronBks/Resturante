@@ -1,5 +1,5 @@
 // ============================================================
-// IaComandaComponent — Chat Inteligente con Don Beto (n8n + POS)
+// IaComandaComponent — Chat Conversacional con Tukuy IA
 // Peña Restaurant Tukuypaj — Cochabamba, Bolivia
 // ============================================================
 
@@ -17,13 +17,13 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import {
-  DonBetoService,
+  TukuyIaService,
   MensajeChat,
   ItemComanda,
   resolverIdentificadorMesa,
   formatearMesaParaBackend,
   detectarIntencionMarchado,
-} from '../../services/don-beto.service';
+} from '../../services/tukuy-ia.service';
 import {
   CartaPublicaService,
   PlatoPublico,
@@ -44,7 +44,7 @@ import { LucideAngularModule } from 'lucide-angular';
 export class IaComandaComponent implements OnInit, AfterViewChecked {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
-  donBetoService = inject(DonBetoService);
+  tukuyIaService = inject(TukuyIaService);
   cartaService = inject(CartaPublicaService);
   carritoService = inject(CarritoService);
   private socketPublico = inject(SocketPublicoService);
@@ -221,7 +221,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
 
         const msgPago: MensajeChat = {
           id: `pago-${Date.now()}`,
-          emisor: 'don-beto',
+          emisor: 'tukuy-ia',
           texto: `¡Muchas gracias por su visita! Su cuenta (Mesa ${this.mesaDisplay()}) ha sido cancelada con éxito en caja (**${nroRecibo}** por Bs. ${Number(totalPagado).toFixed(2)}).\n\n¡Esperamos que hayan disfrutado mucho de nuestra tradición gastronómica! Puede revisar y descargar su recibo oficial o volver a la carta cuando guste.`,
           timestamp: new Date(),
         };
@@ -265,13 +265,18 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
           this.codigoPedidoExitoso.set('');
 
           // Si en backend NO hay pedido activo (mesa libre o pagada en caja),
-          // y en pantalla aún hay mensajes de una cuenta finalizada, reiniciar automáticamente
+          // y en pantalla aún hay mensajes de una cuenta finalizada o comanda anterior ya cerrada,
+          // reiniciar automáticamente para que el próximo comensal empiece en limpio
           const msgs = this.mensajes();
-          const tieneMensajePago = msgs.some(
-            (m) => m.id?.startsWith('pago-') || (m.texto && m.texto.includes('ha sido cancelada con éxito')),
+          const tieneSesionAnteriorCerrada = msgs.some(
+            (m) =>
+              m.id?.startsWith('pago-') ||
+              m.id?.startsWith('done-') ||
+              (m.texto && m.texto.includes('ha sido cancelada con éxito')),
           );
 
-          if (tieneMensajePago) {
+          if (tieneSesionAnteriorCerrada) {
+            this.comandaItems.set([]);
             this.reiniciarChatParaNuevoComensal();
           } else {
             this.guardarEnSesion();
@@ -288,11 +293,11 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
     if (!estado) return 'En preparación';
     switch (estado.toUpperCase()) {
       case 'ABIERTO':
-        return 'En espera';
+        return 'En preparación';
       case 'EN_COCINA':
         return 'En cocina';
       case 'LISTO':
-        return '¡Listo para servir!';
+        return 'Listo para servir';
       case 'ENTREGADO':
         return 'Servido en mesa';
       default:
@@ -317,7 +322,8 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
   }
 
   /**
-   * Envía mensaje a n8n y sincroniza la comanda del restaurante
+   * Envía mensaje a Tukuy IA (Backend NestJS + Gemini + Contingencia Local)
+   * y sincroniza la comanda real del restaurante en vivo.
    */
   enviarMensaje(textoCustom?: string): void {
     const texto = (textoCustom || this.inputTexto()).trim();
@@ -331,166 +337,111 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
       timestamp: new Date(),
     };
 
+    // Tomar únicamente el historial de la ronda actual (posterior al último pedido ya enviado a cocina)
+    // para evitar que la IA vuelva a duplicar platos de rondas anteriores ya marchadas
+    const todosMensajes = this.mensajes();
+    let ultimoCorteIdx = -1;
+    for (let i = todosMensajes.length - 1; i >= 0; i--) {
+      const id = todosMensajes[i].id || '';
+      if (id.startsWith('done-') || id.startsWith('pago-') || id.startsWith('init-')) {
+        ultimoCorteIdx = i;
+        break;
+      }
+    }
+    const mensajesRondaActual =
+      ultimoCorteIdx >= 0 ? todosMensajes.slice(ultimoCorteIdx + 1) : todosMensajes;
+
+    const historialPrevio = mensajesRondaActual
+      .slice(-10)
+      .map((m) => ({
+        rol: (m.emisor === 'cliente' ? 'usuario' : 'asistente') as 'usuario' | 'asistente',
+        texto: m.texto,
+      }));
+
     this.mensajes.update((lista) => [...lista, msgCliente]);
     this.guardarEnSesion();
     this.inputTexto.set('');
     this.cargando.set(true);
     this.shouldScroll = true;
 
-    // 2. Extraer platos detectados en el texto del cliente
-    this.actualizarComandaConTexto(texto);
-
-    // 2.1 Extraer notas de preparación o preferencias (ej: "sin chorizo", "sin locoto", "poco picante")
-    this.actualizarNotasConTexto(texto);
-
-    // Si el cliente pide explícitamente marchar o terminar
     const clientePidioMarchar = detectarIntencionMarchado(texto);
+    const comandaPrevia = this.comandaItems();
 
-    // 2.2 Construir contexto consolidado de la mesa para n8n
-    const itemsBorrador = this.comandaItems();
-    const pedidoActual = this.pedidoActivoBackend();
-    let resumenMesa = '';
+    // 2. Consultar directamente al motor Tukuy IA del Backend
+    this.tukuyIaService
+      .interpretarConTukuyIA(texto, this.mesaId(), historialPrevio, comandaPrevia)
+      .subscribe({
+        next: (res) => {
+          const respuestaLimpia = (
+            res?.respuestaMesero ||
+            '¡Con mucho gusto! Tu solicitud fue registrada.'
+          ).trim();
 
-    if (pedidoActual && pedidoActual.items && pedidoActual.items.length > 0) {
-      const itemsCocinaStr = pedidoActual.items
-        .map((i: any) => `${i.plato?.nombre || 'Plato'} x${i.cantidad} (Bs. ${Number(i.subtotal).toFixed(2)})`)
-        .join(', ');
-      resumenMesa += `Platos ya marchados en cocina: [${itemsCocinaStr}], subtotal cocina Bs. ${Number(pedidoActual.total).toFixed(2)}. `;
-    }
-
-    if (itemsBorrador.length > 0) {
-      const draftStr = itemsBorrador
-        .map((i) => `${i.nombre} x${i.cantidad}${i.notas ? ` (${i.notas})` : ''} (Bs. ${(i.precioUnitario * i.cantidad).toFixed(2)})`)
-        .join(', ');
-      const subtotalDraft = itemsBorrador.reduce((acc, i) => acc + i.precioUnitario * i.cantidad, 0);
-      resumenMesa += `Ronda actual en borrador de comanda: [${draftStr}], subtotal ronda Bs. ${subtotalDraft.toFixed(2)}. `;
-    }
-
-    const totalConsolidado = (pedidoActual ? Number(pedidoActual.total) : 0) +
-      itemsBorrador.reduce((acc, i) => acc + i.precioUnitario * i.cantidad, 0);
-
-    // 2.3 Resumen de stock en cocina para Don Beto
-    const todosPlatos = this.cartaService.categorias().flatMap((c) => c.platos);
-    const agotados = todosPlatos
-      .filter((p) => p.controlarStock && p.stockActual !== null && p.stockActual !== undefined && p.stockActual <= 0)
-      .map((p) => p.nombre);
-    const pocasPorciones = todosPlatos
-      .filter(
-        (p) =>
-          p.controlarStock &&
-          p.stockActual !== null &&
-          p.stockActual !== undefined &&
-          p.stockActual > 0 &&
-          p.stockActual <= (p.stockMinimo || 3),
-      )
-      .map((p) => `${p.nombre} (quedan ${p.stockActual})`);
-
-    let stockInfo = '';
-    if (agotados.length > 0) {
-      stockInfo += `Platos agotados hoy: [${agotados.join(', ')}]. `;
-    }
-    if (pocasPorciones.length > 0) {
-      stockInfo += `Platos con pocas porciones: [${pocasPorciones.join(', ')}]. `;
-    }
-
-    if (resumenMesa || stockInfo) {
-      resumenMesa += `Total acumulado actual de la mesa: Bs. ${totalConsolidado.toFixed(2)}. `;
-      if (stockInfo) {
-        resumenMesa += `[STOCK COCINA: ${stockInfo}Si el cliente pide un plato agotado o más porciones de las que quedan, avísale amablemente sin duplicar y ofrece alternativas.] `;
-      }
-      resumenMesa += `REGLA DE ATENCIÓN: NO ofrezcas cobrar, pagar ni cancelar en efectivo o QR mientras el cliente esté ordenando o consultando. Solo confirma los platos. Si el cliente dice que es todo o pide marchar, confirma el envío a cocina.`;
-    }
-
-    // 3. Consultar flujo n8n
-    this.donBetoService.enviarMensajeN8n(texto, this.mesaId(), resumenMesa).subscribe({
-      next: (resServidor: string) => {
-        let respuestaLimpia = (resServidor || '').trim();
-
-        // Si n8n responde en JSON string
-        try {
-          if (respuestaLimpia.startsWith('{') && respuestaLimpia.endsWith('}')) {
-            const parsed = JSON.parse(respuestaLimpia);
-            respuestaLimpia =
-              parsed.output ||
-              parsed.message ||
-              parsed.response ||
-              parsed.texto ||
-              respuestaLimpia;
+          // Sincronizar la comanda borrador con los ítems validados contra PostgreSQL
+          if (Array.isArray(res?.comandaActualizada)) {
+            const todosPlatos = this.cartaService.categorias().flatMap((c) => c.platos);
+            const itemsMapeados: ItemComanda[] = res.comandaActualizada.map((item) => {
+              const platoCatalogo = todosPlatos.find((p) => p.id === item.platoId);
+              return {
+                platoId: item.platoId,
+                varianteId: item.varianteId || undefined,
+                nombre: item.nombre,
+                cantidad: item.cantidad,
+                precioUnitario: Number(item.precioUnitario),
+                notas: item.notas || '',
+                imagenUrl: platoCatalogo?.imagenUrl,
+                variantesDisponibles: item.variantes || platoCatalogo?.variantes,
+              };
+            });
+            this.comandaItems.set(itemsMapeados);
           }
-        } catch (_) {}
 
-        if (!respuestaLimpia) {
-          respuestaLimpia = '¡Perfecto! Tu pedido fue registrado y enseguida lo enviamos a cocina.';
-        }
+          const confirmaMarchado =
+            res?.estadoConversacion === 'CONFIRMACION_FINAL' ||
+            clientePidioMarchar ||
+            detectarIntencionMarchado(respuestaLimpia);
 
-        // Limpiar cualquier ofrecimiento prematuro de cobro mientras el cliente aún está armando su pedido
-        respuestaLimpia = respuestaLimpia
-          .replace(/\s*(?:y\s+)?puede\s+cancelar\s+(?:aquí|aqui)\s+mismo\s+en\s+efectivo\s+o\s+mediante\s+(?:el\s+código\s+)?qr\s+si\s+gusta\.?/gi, '')
-          .replace(/\s*(?:y\s+)?puede\s+pagar\s+(?:aquí|aqui)\s+mismo\s+en\s+efectivo\s+o\s+mediante\s+(?:el\s+código\s+)?qr\s+si\s+gusta\.?/gi, '')
-          .trim();
+          this.iaDesconectada.set(false);
 
-        // 4. Analizar si Don Beto confirma platos afirmativamente (filtrando preguntas u ofertas)
-        const lineas = respuestaLimpia.split('\n');
-        for (const linea of lineas) {
-          const l = linea.trim();
-          if (!l) continue;
-          const lNorm = l.toLowerCase();
-          // Ignorar preguntas u ofertas comerciales (ej: "¿le gustaría una cervecita?")
-          if (l.includes('?') || l.includes('¿') || lNorm.includes('gustaria') || lNorm.includes('gusta que') || lNorm.includes('prefiere')) {
-            continue;
+          // Si se confirma y hay ítems nuevos en borrador, marchar directo a cocina
+          // y mostrar un único mensaje claro con el resumen exacto de esta ronda
+          if (confirmaMarchado && this.comandaItems().length > 0) {
+            this.cargando.set(false);
+            this.marcharPedidoACocina();
+            return;
           }
-          // Si confirma platos ("sale la jarra...", "anotado...", "le anoto...", "unito de...")
-          if (lNorm.includes('sale ') || lNorm.includes('anotado') || lNorm.includes('le anoto') || lNorm.includes('pedido de') || lNorm.includes('unito de')) {
-            this.actualizarComandaConTexto(l);
-          }
-        }
 
-        // 5. Detectar si Don Beto o el cliente confirmaron marchado a la cocina
-        const confirmaMarchado =
-          clientePidioMarchar ||
-          detectarIntencionMarchado(respuestaLimpia) ||
-          respuestaLimpia.toLowerCase().includes('lo marcho con la cocina') ||
-          respuestaLimpia.toLowerCase().includes('enseguida lo marcho');
+          const msgTukuy: MensajeChat = {
+            id: `tukuy-${Date.now()}`,
+            emisor: 'tukuy-ia',
+            texto: respuestaLimpia,
+            timestamp: new Date(),
+            esConfirmacion: confirmaMarchado,
+          };
 
-        // AUTO-MARCHADO A COCINA:
-        // Si Don Beto o el cliente confirman el marchado y hay productos en la ronda,
-        // marchar de inmediato a cocina sin obligar al usuario a hacer clics manuales.
-        if (confirmaMarchado && this.comandaItems().length > 0) {
-          this.marcharPedidoACocina();
-        }
+          this.mensajes.update((lista) => [...lista, msgTukuy]);
+          this.guardarEnSesion();
+          this.cargando.set(false);
+          this.shouldScroll = true;
+        },
+        error: (err) => {
+          console.error('[Tukuy IA] Error conectando con el servidor:', err);
+          this.iaDesconectada.set(true);
 
-        const msgDonBeto: MensajeChat = {
-          id: `donbeto-${Date.now()}`,
-          emisor: 'don-beto',
-          texto: respuestaLimpia,
-          timestamp: new Date(),
-          esConfirmacion: confirmaMarchado,
-        };
+          const msgError: MensajeChat = {
+            id: `err-${Date.now()}`,
+            emisor: 'tukuy-ia',
+            texto:
+              'No pude comunicarme con el servidor en este momento. Puedes continuar ordenando desde nuestra Carta Digital o llamar a tu mesero para atención en mesa.',
+            timestamp: new Date(),
+          };
 
-        this.iaDesconectada.set(false);
-        this.mensajes.update((lista) => [...lista, msgDonBeto]);
-        this.guardarEnSesion();
-        this.cargando.set(false);
-        this.shouldScroll = true;
-      },
-      error: (err) => {
-        console.error('[Don Beto IA] Sin conexión o timeout:', err);
-        this.iaDesconectada.set(true);
-
-        const msgError: MensajeChat = {
-          id: `err-${Date.now()}`,
-          emisor: 'don-beto',
-          texto:
-            'El asistente inteligente no cuenta con conexión externa en este momento. Puedes continuar haciendo tu pedido normalmente desde nuestra Carta Digital o llamar a tu garzón para atención en mesa.',
-          timestamp: new Date(),
-        };
-
-        this.mensajes.update((lista) => [...lista, msgError]);
-        this.guardarEnSesion();
-        this.cargando.set(false);
-        this.shouldScroll = true;
-      },
-    });
+          this.mensajes.update((lista) => [...lista, msgError]);
+          this.guardarEnSesion();
+          this.cargando.set(false);
+          this.shouldScroll = true;
+        },
+      });
   }
 
   irALaCarta(): void {
@@ -512,12 +463,12 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
         next: () => {
           this.llamandoMesero.set(false);
           this.meseroLlamado.set(true);
-          this.toastMensaje.set('Tu garzón ya fue notificado y se dirige a tu mesa.');
+          this.toastMensaje.set('Tu mesero ya fue notificado y se dirige a tu mesa.');
           setTimeout(() => this.toastMensaje.set(''), 3000);
         },
         error: () => {
           this.llamandoMesero.set(false);
-          this.toastMensaje.set('Tu garzón fue notificado en el panel del salón.');
+          this.toastMensaje.set('Tu mesero fue notificado en el panel del salón.');
           setTimeout(() => this.toastMensaje.set(''), 3000);
         },
       });
@@ -552,7 +503,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
   private actualizarComandaConTexto(texto: string): void {
     const categorias = this.cartaService.categorias();
     if (categorias.length > 0) {
-      const comandaActualizada = this.donBetoService.extraerItemsDeTexto(
+      const comandaActualizada = this.tukuyIaService.extraerItemsDeTexto(
         texto,
         categorias,
         this.comandaItems(),
@@ -632,8 +583,11 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
     if (this.comandaItems().length === 0 || this.marchando()) return;
 
     this.marchando.set(true);
+    const itemsEnviadosResumen = this.comandaItems()
+      .map((i) => `• ${i.cantidad}x **${i.nombre}**${i.notas ? ` _(${i.notas})_` : ''}`)
+      .join('\n');
 
-    this.donBetoService
+    this.tukuyIaService
       .confirmarPedidoEnCocina(this.mesaBackend(), this.comandaItems())
       .subscribe({
         next: (res) => {
@@ -655,11 +609,11 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
           // Sincronizar inmediatamente con PostgreSQL para consolidar el total real
           this.sincronizarPedidoActivoBackend();
 
-          // Mensaje de éxito en el chat con tono formal y profesional
+          // Mensaje único y claro de confirmación con el detalle exacto enviado en esta ronda
           const msgExito: MensajeChat = {
             id: `done-${Date.now()}`,
-            emisor: 'don-beto',
-            texto: `**¡Comanda marchada a la cocina!**\n\nYa anoté su comanda para la **Mesa ${this.mesaDisplay()}** (Comanda **#${codigo}**).\n\nNuestros cocineros ya están preparando todo para traérselo a la mesa. Si gusta ordenar algo más o necesita algo, solo dígamelo. ¡Buen provecho!`,
+            emisor: 'tukuy-ia',
+            texto: `**¡Pedido enviado a cocina!**\n\nSe registró para la **Mesa ${this.mesaDisplay()}**:\n${itemsEnviadosResumen}\n\nNuestro equipo de cocina ya está preparando su orden. Si desea agregar algo más, solo indíquemelo. ¡Buen provecho!`,
             timestamp: new Date(),
           };
 
@@ -677,7 +631,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
 
           const msgErr: MensajeChat = {
             id: `err-marchado-${Date.now()}`,
-            emisor: 'don-beto',
+            emisor: 'tukuy-ia',
             texto: `⚠️ **Aviso de Tukuy IA:** ${Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg}`,
             timestamp: new Date(),
           };
@@ -781,7 +735,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
   /**
    * Pide el plato seleccionado a Tukuy IA directamente en el chat
    */
-  pedirPlatoADonBeto(plato: PlatoPublico, event?: Event): void {
+  pedirPlatoATukuyIA(plato: PlatoPublico, event?: Event): void {
     if (event) event.stopPropagation();
     const v = this.getVarianteActual(plato);
     const nombreVar = v ? ` (${v.nombre})` : '';
@@ -914,7 +868,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
   }
 
   /**
-   * Abre el modal de consultas rápidas para resolver dudas con Don Beto sobre este plato
+   * Abre el modal de consultas rápidas para resolver dudas con Tukuy IA sobre este plato
    */
   abrirConsultarDuda(plato: PlatoPublico, event?: Event): void {
     if (event) event.stopPropagation();
@@ -926,9 +880,9 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
   }
 
   /**
-   * Envía o prepara una consulta sobre el plato a Don Beto
+   * Envía o prepara una consulta sobre el plato a Tukuy IA
    */
-  enviarConsultaDonBeto(pregunta: string, autoejecutar = true): void {
+  enviarConsultaTukuyIA(pregunta: string, autoejecutar = true): void {
     const plato = this.platoConsultaDuda();
     if (!plato) return;
 
@@ -992,6 +946,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
 
         const parseados = data.mensajes.map((m: any) => ({
           ...m,
+          emisor: m.emisor === 'cliente' ? 'cliente' : 'tukuy-ia',
           timestamp: m.timestamp ? new Date(m.timestamp) : new Date(),
         }));
         this.mensajes.set(parseados);
@@ -1035,7 +990,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
     this.mensajes.set([
       {
         id: `init-${Date.now()}`,
-        emisor: 'don-beto',
+        emisor: 'tukuy-ia',
         texto:
           `${saludoHora} Bienvenido a **Peña Restaurant Tukuypaj**. Es un gusto atenderte en la **Mesa ${this.mesaDisplay()}**.\n\n` +
           `Soy **Tukuy IA**, tu asistente virtual gastronómico. Puedes explorar nuestra carta o indicarme directamente qué deseas ordenar o consultar hoy.`,
@@ -1049,7 +1004,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
   irAPagar(): void {
     const mesa = this.mesaBackend();
     this.carritoService.solicitarCuenta(mesa).subscribe({
-      next: () => console.log('Cuenta solicitada desde Don Beto para mesa', mesa),
+      next: () => console.log('Cuenta solicitada desde Tukuy IA para mesa', mesa),
     });
     this.router.navigate(['/cierre-cuenta'], {
       queryParams: { mesa },

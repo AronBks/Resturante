@@ -56,8 +56,8 @@
     <div class="chat-messages-scroll" #chatContainer id="chat-container">
 
       @for (msg of mensajes(); track msg.id || $index) {
-        @if (msg.emisor === 'don-beto') {
-          <!-- Mensaje de Don Beto -->
+        @if (msg.emisor === 'tukuy-ia') {
+          <!-- Mensaje de Tukuy IA -->
           <div class="msg-row assistant-row animate-fade-in">
             <div class="msg-avatar">
               <lucide-icon name="chef-hat" [size]="15"></lucide-icon>
@@ -97,7 +97,7 @@
                 </div>
               }
 
-              <!-- Tarjeta Interactiva de Confirmación si Don Beto ya marchó el pedido -->
+              <!-- Tarjeta Interactiva de Confirmación si Tukuy IA ya marchó el pedido -->
               @if (msg.esConfirmacion && comandaItems().length > 0 && !pedidoConfirmadoExitoso()) {
                 <div class="inline-comanda-card animate-slide-up">
                   <div class="inline-card-header">
@@ -247,17 +247,17 @@
           </div>
           <div class="confirmed-text-group">
             <div class="confirmed-title-row">
-              <strong>¡Comanda #{{ codigoPedidoExitoso() }} en Cocina!</strong>
+              <strong>Tu pedido está en cocina</strong>
               @if (pedidoActivoBackend()?.estado) {
                 <span class="status-chip-live">{{ formatEstado(pedidoActivoBackend().estado) }}</span>
               }
             </div>
-            <p>Mesa {{ mesaDisplay() }} • Total: Bs. {{ totalMostrar().toFixed(2) }}</p>
+            <p>Mesa {{ mesaDisplay() }} · Consumo actual: Bs. {{ totalMostrar().toFixed(2) }}</p>
           </div>
         </div>
         <button class="btn-pagar-cta" (click)="irAPagar()" id="btn-ir-a-pagar">
           <lucide-icon name="receipt" [size]="16"></lucide-icon>
-          <span>Pedir la Cuenta al Garzón</span>
+          <span>Pedir la Cuenta</span>
         </button>
       </div>
     }
@@ -294,7 +294,7 @@
           #inputRef
           type="text"
           class="input-chat"
-          id="input-don-beto"
+          id="input-tukuy-ia"
           placeholder="Escribe tu pedido o consulta..."
           [ngModel]="inputTexto()"
           (ngModelChange)="inputTexto.set($event)"
@@ -346,7 +346,7 @@
               <div class="section-badge-header">
                 <div class="status-indicator-live">
                   <span class="live-dot"></span>
-                  <strong>Comanda Activa #{{ pActivo.codigo }}</strong>
+                  <strong>Tu Pedido en Cocina</strong>
                 </div>
                 <span class="status-pill-gold">{{ formatEstado(pActivo.estado) }}</span>
               </div>
@@ -466,7 +466,7 @@
             @if (pedidoActivoBackend()) {
               <button class="btn-pagar-drawer" (click)="irAPagar()" id="btn-pagar-drawer-cta">
                 <lucide-icon name="receipt" [size]="16"></lucide-icon>
-                <span>Pedir la Cuenta al Garzón</span>
+                <span>Pedir la Cuenta</span>
               </button>
             }
           </div>
@@ -717,7 +717,7 @@
           <button
             type="button"
             class="duda-sheet-btn"
-            (click)="enviarConsultaDonBeto('¿Para cuántas personas rinde o alcanza este plato?')"
+            (click)="enviarConsultaTukuyIA('¿Para cuántas personas rinde o alcanza este plato?')"
           >
             <div class="duda-btn-icon"><lucide-icon name="users" [size]="15"></lucide-icon></div>
             <div class="duda-btn-text">
@@ -729,7 +729,7 @@
           <button
             type="button"
             class="duda-sheet-btn"
-            (click)="enviarConsultaDonBeto('¿Qué ingredientes o guarniciones exactas trae?')"
+            (click)="enviarConsultaTukuyIA('¿Qué ingredientes o guarniciones exactas trae?')"
           >
             <div class="duda-btn-icon"><lucide-icon name="utensils" [size]="15"></lucide-icon></div>
             <div class="duda-btn-text">
@@ -741,7 +741,7 @@
           <button
             type="button"
             class="duda-sheet-btn"
-            (click)="enviarConsultaDonBeto('¿Es picante o lleva locoto en la preparación?')"
+            (click)="enviarConsultaTukuyIA('¿Es picante o lleva locoto en la preparación?')"
           >
             <div class="duda-btn-icon"><lucide-icon name="flame" [size]="15"></lucide-icon></div>
             <div class="duda-btn-text">
@@ -753,7 +753,7 @@
           <button
             type="button"
             class="duda-sheet-btn"
-            (click)="enviarConsultaDonBeto('Quiero pedirlo pero con una nota especial: ', false)"
+            (click)="enviarConsultaTukuyIA('Quiero pedirlo pero con una nota especial: ', false)"
           >
             <div class="duda-btn-icon"><lucide-icon name="pencil" [size]="15"></lucide-icon></div>
             <div class="duda-btn-text">
@@ -765,7 +765,7 @@
           <button
             type="button"
             class="duda-sheet-btn custom-chat-btn"
-            (click)="enviarConsultaDonBeto('', false)"
+            (click)="enviarConsultaTukuyIA('', false)"
           >
             <div class="duda-btn-icon"><lucide-icon name="message-square" [size]="15"></lucide-icon></div>
             <div class="duda-btn-text">

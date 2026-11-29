@@ -1,5 +1,5 @@
 // ============================================================
-// IaComandaService — Mesero Virtual "Don Beto" (Google Gemini)
+// IaComandaService — Asistente Virtual "Tukuy IA" (Google Gemini)
 //
 // Maneja la interacción conversacional fluida y en vivo con
 // la IA en la client-app y sincroniza la comanda actual.
@@ -57,7 +57,7 @@ export class IaComandaService {
   hayItemsEnComanda = computed(() => this.comandaActual().length > 0);
 
   /**
-   * Envía texto en lenguaje natural al Mesero Virtual Don Beto.
+   * Envía texto en lenguaje natural al Asistente Virtual Tukuy IA.
    */
   interpretarPedido(
     texto: string,

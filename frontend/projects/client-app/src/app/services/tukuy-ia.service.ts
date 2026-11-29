@@ -1,16 +1,16 @@
 // ============================================================
-// DonBetoService — Integración con n8n y Backend Gastronómico
+// TukuyIaService — Integración de Tukuy IA y Backend Gastronómico
 // Peña Restaurant Tukuypaj — Cochabamba, Bolivia
 // ============================================================
 
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Observable, timeout } from 'rxjs';
+import { Observable, map, timeout } from 'rxjs';
 import { CategoriaPublica, PlatoPublico, VariantePublica } from './carta-publica.service';
 
 export interface MensajeChat {
   id?: string;
-  emisor: 'cliente' | 'don-beto';
+  emisor: 'cliente' | 'tukuy-ia';
   texto: string;
   timestamp?: Date;
   esConfirmacion?: boolean;
@@ -29,6 +29,23 @@ export interface ItemComanda {
 export interface N8nWebhookPayload {
   message: string;
   mesa: string;
+}
+
+export interface ResultadoTukuyIA {
+  mesa: { numero: string; estado: string };
+  respuestaMesero: string;
+  comandaActualizada: Array<{
+    platoId: string;
+    varianteId?: string;
+    nombre: string;
+    cantidad: number;
+    notas?: string;
+    precioUnitario: number;
+    variantes?: { id: string; nombre: string; precio: number }[];
+  }>;
+  estadoConversacion: 'SALUDO' | 'TOMANDO_PEDIDO' | 'CONFIRMACION_FINAL';
+  totalEstimado: number;
+  motor: 'gemini' | 'local';
 }
 
 /**
@@ -100,7 +117,7 @@ export function detectarIntencionMarchado(texto: string): boolean {
 @Injectable({
   providedIn: 'root',
 })
-export class DonBetoService {
+export class TukuyIaService {
   private readonly http = inject(HttpClient);
 
   // Webhook de Producción n8n
@@ -108,8 +125,40 @@ export class DonBetoService {
   readonly apiUrl = 'http://localhost:3000/api/pedidos';
 
   /**
-   * Envía el mensaje del comensal al flujo de n8n, adjuntando el contexto
-   * de la comanda acumulada para que Don Beto calcule el monto consolidado real.
+   * Envía el mensaje del comensal directamente al motor propio de Tukuy IA
+   * en el Backend NestJS (Gemini + respaldo local sin internet + PostgreSQL en vivo).
+   */
+  interpretarConTukuyIA(
+    texto: string,
+    mesa: string,
+    historial: Array<{ rol: 'usuario' | 'asistente'; texto: string }> = [],
+    comandaPrevia: ItemComanda[] = [],
+  ): Observable<ResultadoTukuyIA> {
+    const mesaBackend = formatearMesaParaBackend(mesa);
+    const payload = {
+      texto,
+      mesaNumero: mesaBackend,
+      historial,
+      comandaPrevia: comandaPrevia.map((i) => ({
+        platoId: i.platoId,
+        varianteId: i.varianteId || undefined,
+        nombre: i.nombre,
+        cantidad: i.cantidad,
+        precioUnitario: i.precioUnitario,
+        notas: i.notas || undefined,
+      })),
+    };
+
+    return this.http
+      .post<any>(`${this.apiUrl}/ia`, payload)
+      .pipe(
+        timeout(18000),
+        map((res) => (res?.data ?? res) as ResultadoTukuyIA),
+      );
+  }
+
+  /**
+   * Envía el mensaje del comensal al flujo de n8n (legado, conservado por compatibilidad).
    */
   enviarMensajeN8n(message: string, mesa: string, contextoComanda?: string): Observable<string> {
     const headers = new HttpHeaders({

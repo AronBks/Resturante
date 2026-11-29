@@ -6,7 +6,7 @@ import { HttpClient } from '@angular/common/http';
 import { LucideAngularModule } from 'lucide-angular';
 import { CarritoService } from '../../services/carrito.service';
 import { SocketPublicoService } from '../../services/socket-publico.service';
-import { formatearMesaParaBackend } from '../../services/don-beto.service';
+import { formatearMesaParaBackend } from '../../services/tukuy-ia.service';
 import { Subscription } from 'rxjs';
 
 type MetodoPago = 'efectivo' | 'qr' | null;

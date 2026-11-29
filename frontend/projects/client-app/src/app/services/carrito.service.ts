@@ -2,7 +2,7 @@ import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { PlatoPublico, VariantePublica } from './carta-publica.service';
 import { Observable } from 'rxjs';
-import { formatearMesaParaBackend } from './don-beto.service';
+import { formatearMesaParaBackend } from './tukuy-ia.service';
 
 export interface ItemCarrito {
   platoId: string;
