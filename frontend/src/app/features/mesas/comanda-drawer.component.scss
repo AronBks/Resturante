@@ -1854,12 +1854,20 @@
 }
 
 .badge-ia-comanda {
-  background: rgba(59, 130, 246, 0.15) !important;
-  border: 1px solid rgba(59, 130, 246, 0.35) !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(59, 130, 246, 0.14) !important;
+  border: 1px solid rgba(59, 130, 246, 0.32) !important;
   color: #93c5fd !important;
   border-radius: 6px;
   padding: 2px 8px !important;
   font-weight: 700;
+
+  lucide-icon {
+    display: inline-flex;
+    color: #93c5fd;
+  }
 }
 
 .drawer-nav-tabs-bar {
