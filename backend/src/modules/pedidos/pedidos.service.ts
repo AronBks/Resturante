@@ -531,7 +531,7 @@ export class PedidosService {
         }
 
         // Validación estricta de horario (ej. Caldos 09:00 - 13:00 / Platos 12:00 - 17:00)
-        // En POS de administración y pedidos de Don Beto (esIA=true) se autoriza la comanda.
+        // En POS de administración y pedidos de Tukuy IA (esIA=true) se autoriza la comanda.
         if (!esAdmin && !esIA) {
           this.validarHorarioPlato(plato);
         }

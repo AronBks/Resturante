@@ -40,14 +40,17 @@ export interface ResultadoConversacionIA {
 export class IaPedidosService {
   private readonly logger = new Logger(IaPedidosService.name);
   private readonly geminiApiKey: string;
-  private readonly geminiUrl =
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+  private readonly geminiModels = [
+    'gemini-3.5-flash-lite',
+    'gemini-3.8-flash',
+    'gemini-flash-latest',
+  ];
 
   constructor(
     private readonly configService: ConfigService,
     private readonly prisma: PrismaService,
   ) {
-    this.geminiApiKey = this.configService.get<string>('GEMINI_API_KEY') || '';
+    this.geminiApiKey = (this.configService.get<string>('GEMINI_API_KEY') || '').trim();
   }
 
   /**
@@ -92,14 +95,17 @@ export class IaPedidosService {
     platos: PlatoDisponible[],
   ): Promise<ResultadoConversacionIA> {
     const cartaJSON = platos.map((p) => {
-      const stockNum = p.stockActual !== null && p.stockActual !== undefined ? p.stockActual : null;
+      const controla = Boolean(p.controlarStock);
+      const stockNum = p.stockActual !== null && p.stockActual !== undefined ? Number(p.stockActual) : null;
+      let stockDisponible: number | string = 'DISPONIBLE';
+      if (controla && stockNum !== null) {
+        stockDisponible = stockNum <= 0 ? 'AGOTADO' : stockNum;
+      }
       return {
         id: p.id,
         nombre: p.nombre,
         precioBase: Number(p.precioVenta),
-        stockDisponible: stockNum !== null && stockNum <= 0
-          ? '0 (AGOTADO)'
-          : (stockNum ?? 0),
+        stockDisponible,
         variantes: p.variantes || [],
       };
     });
@@ -125,19 +131,20 @@ COMPORTAMIENTO Y REGLAS DE CONVERSACIÓN:
 3. SUGERENCIA INTELIGENTE DE BEBIDAS / MARIDAJE:
    - De manera fluida y natural, al pedir platos fuertes, sugiere acompañar la mesa con nuestros jugos, hervidos, gaseosas o cervezas disponibles en carta.
 
-4. CONTROL ESTRICTO DE STOCK EN TIEMPO REAL Y SINCRONIZACIÓN DE PORCIONES:
-   - Revisa minuciosamente el campo "stockDisponible" de cada plato en la carta.
-   - Si "stockDisponible" es '0 (AGOTADO)' o un número <= 0, el plato está agotado por hoy. Si el cliente lo pide, infórmalo con amabilidad: "Le pedimos disculpas, ese plato se encuentra agotado en cocina en este momento. ¿Le gustaría que le sugiera [plato alternativo con stock]?". NUNCA lo agregues a "comandaActualizada".
-   - Si el cliente solicita N porciones (ej: 2) de un plato pero "stockDisponible" es menor (ej: 1):
-     * NUNCA confirmes ni dupliques porciones inexistentes.
-     * Acláralo con claridad: "De [Nombre del plato] actualmente nos queda [X] porción disponible en cocina. Le reservo esa porción y para completar puedo sugerirle [Plato alternativo]."
-     * En "comandaActualizada", asigna como cantidad MÁXIMA las porciones realmente disponibles (ej: 1), NUNCA la cantidad solicitada que sobrepasa el stock.
+4. CONTROL ESTRICTO DE STOCK EN TIEMPO REAL:
+   - Cada unidad pedida (sin importar si es variante Medio, Entero, Jarra o normal) equivale exactamente a 1 unidad del campo "stockDisponible".
+   - Si "stockDisponible" es "DISPONIBLE", el producto tiene disponibilidad libre: anota la cantidad exacta que pidió el cliente.
+   - Si "stockDisponible" es un número (por ejemplo 11) y la cantidad pedida es MENOR O IGUAL a ese número (ejemplo: pide 3 y hay 11 -> 3 <= 11), HAY STOCK SUFICIENTE: confirma y anota la cantidad exacta solicitada (3) SIN disculparte ni reducir la cantidad.
+   - Si "stockDisponible" es "AGOTADO", el plato no está disponible hoy: infórmalo amablemente, sugiere una alternativa disponible y NO lo incluyas en "comandaActualizada".
+   - ÚNICAMENTE si la cantidad pedida es ESTRICTAMENTE MAYOR que el número en "stockDisponible" (ejemplo: pide 5 y solo hay 2 -> 5 > 2): explica amablemente cuántas porciones quedan, sugiere una alternativa para completar y coloca en "comandaActualizada" exactamente el número disponible.
 
 5. CONFIRMACIÓN FINAL:
    - Si el cliente indica que completó su elección (ej: "eso es todo", "confirmar pedido", "envíalo a cocina", "ya está"), agradece con cordialidad y asigna "estadoConversacion": "CONFIRMACION_FINAL".
 
-6. ACUMULACIÓN DE COMANDA:
-   - Mantén en "comandaActualizada" los platos de la comanda previa, actualizándolos o agregando nuevos si el cliente añade más ítems válidos con stock.
+6. ACUMULACIÓN DE COMANDA (RONDA ACTUAL ÚNICAMENTE):
+   - Mantén en "comandaActualizada" únicamente los platos presentes en la comanda previa en borrador ("Comanda previa actual en mesa") más los nuevos ítems solicitados en esta conversación.
+   - NUNCA vuelvas a incluir platos que ya fueron enviados a cocina en rondas anteriores. Si la comanda previa está vacía y el cliente pide un solo producto (por ejemplo, una jarra de Hervido), "comandaActualizada" debe contener únicamente ese producto.
+   - Cuida siempre una redacción natural, cordial, breve y sin errores ortográficos.
 
 FORMATO DE SALIDA (RESPONDE ÚNICAMENTE CON JSON VÁLIDO CON ESTA ESTRUCTURA EXACTA):
 {
@@ -158,16 +165,23 @@ FORMATO DE SALIDA (RESPONDE ÚNICAMENTE CON JSON VÁLIDO CON ESTA ESTRUCTURA EXA
 CARTA REAL DISPONIBLE EN PEÑA TUKUYPAJ:
 ${JSON.stringify(cartaJSON, null, 2)}`;
 
-    const promptContents = [
-      { role: 'user', parts: [{ text: systemPrompt }] },
-    ];
+    const promptContents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
 
-    // Incluir historial de conversación
+    // Incluir historial de conversación evitando empezar con 'model' o repetir roles consecutivos
     for (const msg of historial) {
-      promptContents.push({
-        role: msg.rol === 'usuario' ? 'user' : 'model',
-        parts: [{ text: msg.texto }],
-      });
+      const role: 'user' | 'model' = msg.rol === 'usuario' ? 'user' : 'model';
+      if (promptContents.length === 0 && role === 'model') {
+        continue;
+      }
+      const last = promptContents[promptContents.length - 1];
+      if (last && last.role === role) {
+        last.parts[0].text += `\n${msg.texto}`;
+      } else {
+        promptContents.push({
+          role,
+          parts: [{ text: msg.texto }],
+        });
+      }
     }
 
     // Incluir el nuevo mensaje con la comanda previa como contexto
@@ -175,40 +189,70 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
       ? ` [Comanda previa actual en mesa: ${JSON.stringify(comandaPrevia)}]`
       : '';
 
-    promptContents.push({
-      role: 'user',
-      parts: [{ text: `Mensaje del cliente: "${textoCliente}"${contextoComanda}` }],
-    });
+    const mensajeActualTexto = `Mensaje del cliente: "${textoCliente}"${contextoComanda}`;
+    const ultimo = promptContents[promptContents.length - 1];
+    if (ultimo && ultimo.role === 'user') {
+      ultimo.parts[0].text += `\n${mensajeActualTexto}`;
+    } else {
+      promptContents.push({
+        role: 'user',
+        parts: [{ text: mensajeActualTexto }],
+      });
+    }
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 9000);
+    const timeout = setTimeout(() => controller.abort(), 14000);
 
     try {
-      const response = await fetch(`${this.geminiUrl}?key=${this.geminiApiKey}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: promptContents,
-          generationConfig: {
-            temperature: 0.3,
-            topP: 0.85,
-            maxOutputTokens: 1024,
-            responseMimeType: 'application/json',
+      let data: any = null;
+      let lastError: Error | null = null;
+
+      for (const model of this.geminiModels) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': this.geminiApiKey,
           },
-        }),
-      });
+          signal: controller.signal,
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: systemPrompt }],
+            },
+            contents: promptContents,
+            generationConfig: {
+              temperature: 0.1,
+              topP: 0.85,
+              maxOutputTokens: 1536,
+              responseMimeType: 'application/json',
+            },
+          }),
+        });
+
+        if (response.ok) {
+          data = await response.json();
+          break;
+        }
+
+        const errorText = await response.text();
+        lastError = new Error(`Gemini (${model}) Error ${response.status}: ${errorText}`);
+        this.logger.warn(`Modelo ${model} no disponible (${response.status}), probando siguiente respaldo...`);
+      }
 
       clearTimeout(timeout);
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Gemini Error ${response.status}: ${errorText}`);
+      if (!data) {
+        throw lastError || new Error('Ningún modelo de Gemini respondió correctamente.');
       }
 
-      const data = await response.json();
-      const textContent = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const parsed = JSON.parse(textContent);
+      const rawText = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+      const cleanJson = rawText
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/```$/i, '')
+        .trim();
+      const parsed = JSON.parse(cleanJson);
 
       const platosMap = new Map(platos.map((p) => [p.id, p]));
       const itemsValidados: ItemInterpretado[] = [];
@@ -273,7 +317,7 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
             : (parsed.estadoConversacion || 'SALUDO');
 
       return {
-        respuestaMesero: parsed.respuestaMesero || '¡Con mucho gusto le atiendo, casero! ¿Qué se le antoja degustar hoy?',
+        respuestaMesero: parsed.respuestaMesero || '¡Bienvenido a Peña Restaurant Tukuypaj! Con mucho gusto le atiendo, ¿qué le gustaría degustar hoy?',
         comandaActualizada: itemsValidados,
         estadoConversacion: estado,
         totalEstimado: total,

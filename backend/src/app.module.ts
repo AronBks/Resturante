@@ -15,7 +15,7 @@ import { AuditoriaModule } from './modules/auditoria/auditoria.module';
     // Configuración de variables de entorno
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: '.env',
+      envFilePath: ['.env', 'backend/.env'],
     }),
 
     // Base de datos
