@@ -99,29 +99,69 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
   // ── Drawer de la Carta Interactiva ──
   drawerCartaAbierto = signal<boolean>(false);
   platoConsultaDuda = signal<PlatoPublico | null>(null);
+  platoConsultaCategoria = signal<string>('');
+  platoDetalleVista = signal<{ plato: PlatoPublico; categoriaNombre: string } | null>(null);
+  cantidadDetalle = signal<number>(1);
+  notaDetalle = signal<string>('');
   categoriaCartaSeleccionada = signal<number | null>(null);
   busquedaCarta = signal<string>('');
+  soloDisponiblesCarta = signal<boolean>(false);
   varianteSeleccionada = signal<Record<string, VariantePublica>>({});
+
+  readonly sugerenciasInicialesChat: { icono: string; etiqueta: string; accion: 'carta' | 'mensaje'; valor: string }[] = [
+    { icono: 'book-open', etiqueta: 'Ver carta con fotos', accion: 'carta', valor: '' },
+    { icono: 'sparkles', etiqueta: '¿Qué me recomiendas hoy?', accion: 'mensaje', valor: '¿Qué especialidad de la casa me recomiendas pedir hoy?' },
+    { icono: 'users', etiqueta: 'Platos para compartir', accion: 'mensaje', valor: '¿Qué platos enteros me recomiendas para compartir en mesa?' },
+    { icono: 'coffee', etiqueta: 'Bebidas y hervidos', accion: 'mensaje', valor: '¿Qué bebidas frías, cervezas y hervidos tienen disponibles?' },
+  ];
+
+  totalUnidadesBorrador = computed(() =>
+    this.comandaItems().reduce((acc, item) => acc + item.cantidad, 0),
+  );
 
   platosFiltradosCarta = computed(() => {
     const categorias = this.cartaService.categorias();
     const catId = this.categoriaCartaSeleccionada();
     const query = this.busquedaCarta().toLowerCase().trim();
+    const ocultarAgotados = this.soloDisponiblesCarta();
 
-    const resultado: { categoriaNombre: string; plato: PlatoPublico }[] = [];
+    const resultado: { categoriaId: number; categoriaNombre: string; plato: PlatoPublico }[] = [];
 
     for (const cat of categorias) {
       if (catId !== null && cat.id !== catId) continue;
       for (const plato of cat.platos) {
+        if (ocultarAgotados && this.isAgotado(plato)) continue;
         if (query) {
           const matchNombre = plato.nombre.toLowerCase().includes(query);
           const matchDesc = plato.descripcion?.toLowerCase().includes(query) || false;
-          if (!matchNombre && !matchDesc) continue;
+          const matchCat = cat.nombre.toLowerCase().includes(query);
+          if (!matchNombre && !matchDesc && !matchCat) continue;
         }
-        resultado.push({ categoriaNombre: cat.nombre, plato });
+        resultado.push({ categoriaId: cat.id, categoriaNombre: cat.nombre, plato });
       }
     }
     return resultado;
+  });
+
+  seccionesFiltradasCarta = computed(() => {
+    const filtrados = this.platosFiltradosCarta();
+    const mapa = new Map<number, { id: number; nombre: string; icono: string; items: { categoriaNombre: string; plato: PlatoPublico }[] }>();
+
+    for (const entry of filtrados) {
+      if (!mapa.has(entry.categoriaId)) {
+        mapa.set(entry.categoriaId, {
+          id: entry.categoriaId,
+          nombre: entry.categoriaNombre,
+          icono: this.getCategoriaIcono(entry.categoriaNombre),
+          items: [],
+        });
+      }
+      mapa.get(entry.categoriaId)!.items.push({
+        categoriaNombre: entry.categoriaNombre,
+        plato: entry.plato,
+      });
+    }
+    return Array.from(mapa.values());
   });
 
   private shouldScroll = false;
@@ -679,6 +719,12 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
     this.guardarEnSesion();
   }
 
+  marcharDesdeCarta(): void {
+    if (this.comandaItems().length === 0 || this.marchando()) return;
+    this.drawerCartaAbierto.set(false);
+    this.marcharPedidoACocina();
+  }
+
   toggleDrawerComanda(): void {
     this.drawerComandaAbierto.update((v) => !v);
   }
@@ -838,7 +884,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
   }
 
   /**
-   * Obtiene la cantidad que el cliente ya tiene en su comanda para este plato y variante
+   * Obtiene la cantidad que el cliente ya tiene en su comanda para este plato y variante activa
    */
   getCantidadEnComanda(plato: PlatoPublico): number {
     const v = this.getVarianteActual(plato);
@@ -847,6 +893,215 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
       (i) => i.platoId === plato.id && (i.varianteId || '') === (varianteId || ''),
     );
     return item ? item.cantidad : 0;
+  }
+
+  /**
+   * Cantidad específica de una variante concreta en la comanda borrador
+   */
+  getCantidadVarianteEnComanda(platoId: string, varianteId?: string): number {
+    const item = this.comandaItems().find(
+      (i) => i.platoId === platoId && (i.varianteId || '') === (varianteId || ''),
+    );
+    return item ? item.cantidad : 0;
+  }
+
+  /**
+   * Cantidad total acumulada de un plato sumando todas sus variantes en la comanda
+   */
+  getCantidadTotalPlatoEnComanda(platoId: string): number {
+    return this.comandaItems()
+      .filter((i) => i.platoId === platoId)
+      .reduce((sum, i) => sum + i.cantidad, 0);
+  }
+
+  getCategoriaIcono(nombreCategoria: string): string {
+    const n = (nombreCategoria || '').toLowerCase();
+    if (n.includes('caldo') || n.includes('sopa')) return 'soup';
+    if (n.includes('cerveza') || n.includes('licor') || n.includes('bebida')) return 'beer';
+    if (n.includes('hervido') || n.includes('cafe') || n.includes('infus')) return 'coffee';
+    if (n.includes('gaseosa') || n.includes('jugo') || n.includes('refresco')) return 'wine';
+    if (n.includes('plato') || n.includes('especial') || n.includes('carne')) return 'beef';
+    return 'utensils';
+  }
+
+  esCategoriaBebida(nombreCategoria: string, nombrePlato = ''): boolean {
+    const texto = `${nombreCategoria} ${nombrePlato}`.toLowerCase();
+    return (
+      texto.includes('gaseosa') ||
+      texto.includes('jugo') ||
+      texto.includes('hervido') ||
+      texto.includes('cerveza') ||
+      texto.includes('refresco') ||
+      texto.includes('bebida') ||
+      texto.includes('coca') ||
+      texto.includes('fanta') ||
+      texto.includes('sprite') ||
+      texto.includes('huari') ||
+      texto.includes('pacen')
+    );
+  }
+
+  esCategoriaCaldo(nombreCategoria: string, nombrePlato = ''): boolean {
+    const texto = `${nombreCategoria} ${nombrePlato}`.toLowerCase();
+    return texto.includes('caldo') || texto.includes('sopa') || texto.includes('chanka') || texto.includes('kawi');
+  }
+
+  ejecutarSugerenciaInicial(sug: { accion: 'carta' | 'mensaje'; valor: string }): void {
+    if (sug.accion === 'carta') {
+      this.drawerCartaAbierto.set(true);
+    } else if (sug.valor) {
+      this.enviarMensaje(sug.valor);
+    }
+  }
+
+  // ── Vista Rápida de Detalle / Visualización y Personalización del Plato ──
+
+  abrirDetallePlato(plato: PlatoPublico, categoriaNombre: string, event?: Event): void {
+    if (event) event.stopPropagation();
+    this.platoDetalleVista.set({ plato, categoriaNombre });
+    this.cantidadDetalle.set(1);
+    this.notaDetalle.set('');
+  }
+
+  cerrarDetallePlato(): void {
+    this.platoDetalleVista.set(null);
+    this.cantidadDetalle.set(1);
+    this.notaDetalle.set('');
+  }
+
+  ajustarCantidadDetalle(delta: number): void {
+    const actual = this.platoDetalleVista();
+    if (!actual) return;
+    const nueva = this.cantidadDetalle() + delta;
+    if (nueva < 1) return;
+
+    const plato = actual.plato;
+    const enComanda = this.getCantidadTotalPlatoEnComanda(plato.id);
+    if (
+      plato.controlarStock &&
+      plato.stockActual !== null &&
+      plato.stockActual !== undefined &&
+      enComanda + nueva > plato.stockActual
+    ) {
+      this.toastMensaje.set(`Solo quedan ${plato.stockActual} porciones disponibles de "${plato.nombre}".`);
+      setTimeout(() => this.toastMensaje.set(''), 2600);
+      return;
+    }
+    this.cantidadDetalle.set(nueva);
+  }
+
+  getChipsNotaRapida(plato: PlatoPublico, categoriaNombre: string): string[] {
+    if (this.esCategoriaBebida(categoriaNombre, plato.nombre)) {
+      const n = plato.nombre.toLowerCase();
+      if (n.includes('hervido')) {
+        return ['Bien caliente', 'Con vasos para compartir'];
+      }
+      return ['Bien fría', 'Al tiempo (sin helar)', 'Con vasos para compartir'];
+    }
+    if (this.esCategoriaCaldo(categoriaNombre, plato.nombre)) {
+      return ['Sin cebolla / verdura', 'Sin perejil', 'Bien caliente', 'Sin picante'];
+    }
+    return ['Sin locoto', 'Sin cebolla', 'Poco picante', 'Bien cocido', 'Platos para compartir'];
+  }
+
+  getPlaceholderNotaDetalle(plato: PlatoPublico, categoriaNombre: string): string {
+    if (this.esCategoriaBebida(categoriaNombre, plato.nombre)) {
+      const n = plato.nombre.toLowerCase();
+      if (n.includes('hervido')) {
+        return 'Otra indicación opcional (ej: bien caliente, vasos adicionales)...';
+      }
+      return 'Otra indicación opcional (ej: al tiempo, bien fría, cantidad de vasos)...';
+    }
+    if (this.esCategoriaCaldo(categoriaNombre, plato.nombre)) {
+      return 'Otra indicación opcional (ej: sin perejil, sin cebolla, bien caliente)...';
+    }
+    return 'Otra indicación opcional (ej: sin tomate, poco jugoso, sin chorizo)...';
+  }
+
+  toggleChipNotaDetalle(chip: string): void {
+    const actual = this.notaDetalle().trim();
+    const partes = actual
+      ? actual.split(',').map((p) => p.trim()).filter(Boolean)
+      : [];
+    const idx = partes.findIndex((p) => p.toLowerCase() === chip.toLowerCase());
+    if (idx >= 0) {
+      partes.splice(idx, 1);
+    } else {
+      partes.push(chip);
+    }
+    this.notaDetalle.set(partes.join(', '));
+  }
+
+  tieneChipNotaActivo(chip: string): boolean {
+    const partes = this.notaDetalle()
+      .split(',')
+      .map((p) => p.trim().toLowerCase())
+      .filter(Boolean);
+    return partes.includes(chip.toLowerCase());
+  }
+
+  confirmarAgregarDesdeDetalle(): void {
+    const detalle = this.platoDetalleVista();
+    if (!detalle) return;
+    const { plato } = detalle;
+    if (this.isAgotado(plato)) return;
+
+    const cantAgregar = this.cantidadDetalle();
+    const nota = this.notaDetalle().trim();
+    const v = this.getVarianteActual(plato);
+    const nombre = v ? `${plato.nombre} (${v.nombre})` : plato.nombre;
+    const precio = v ? Number(v.precio) : Number(plato.precioVenta);
+    const varianteId = v?.id;
+
+    const totalActualPlato = this.getCantidadTotalPlatoEnComanda(plato.id);
+    if (
+      plato.controlarStock &&
+      plato.stockActual !== null &&
+      plato.stockActual !== undefined &&
+      totalActualPlato + cantAgregar > plato.stockActual
+    ) {
+      this.toastMensaje.set(`Solo quedan ${plato.stockActual} porciones disponibles de "${plato.nombre}".`);
+      setTimeout(() => this.toastMensaje.set(''), 2600);
+      return;
+    }
+
+    this.comandaItems.update((items) => {
+      const idx = items.findIndex(
+        (i) =>
+          i.platoId === plato.id &&
+          (i.varianteId || '') === (varianteId || '') &&
+          (i.notas || '') === nota,
+      );
+      if (idx >= 0) {
+        const copia = [...items];
+        copia[idx] = { ...copia[idx], cantidad: copia[idx].cantidad + cantAgregar };
+        return copia;
+      }
+      return [
+        ...items,
+        {
+          platoId: plato.id,
+          nombre,
+          cantidad: cantAgregar,
+          precioUnitario: precio,
+          varianteId,
+          notas: nota || undefined,
+        },
+      ];
+    });
+
+    this.guardarEnSesion();
+    this.cerrarDetallePlato();
+    this.toastMensaje.set(`${cantAgregar}x ${nombre} agregado a tu comanda`);
+    setTimeout(() => this.toastMensaje.set(''), 2400);
+  }
+
+  consultarDesdeDetalle(): void {
+    const detalle = this.platoDetalleVista();
+    if (!detalle) return;
+    const { plato, categoriaNombre } = detalle;
+    this.cerrarDetallePlato();
+    this.abrirConsultarDuda(plato, undefined, categoriaNombre);
   }
 
   /**
@@ -868,15 +1123,146 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
   }
 
   /**
-   * Abre el modal de consultas rápidas para resolver dudas con Tukuy IA sobre este plato
+   * Abre el modal de consultas rápidas contextuales para resolver dudas con Tukuy IA sobre este ítem
    */
-  abrirConsultarDuda(plato: PlatoPublico, event?: Event): void {
+  abrirConsultarDuda(plato: PlatoPublico, event?: Event, categoriaNombre = ''): void {
     if (event) event.stopPropagation();
+    if (!categoriaNombre) {
+      const catEncontrada = this.cartaService
+        .categorias()
+        .find((c) => c.platos.some((p) => p.id === plato.id));
+      categoriaNombre = catEncontrada?.nombre || '';
+    }
+    this.platoConsultaCategoria.set(categoriaNombre);
     this.platoConsultaDuda.set(plato);
   }
 
   cerrarConsultarDuda(): void {
     this.platoConsultaDuda.set(null);
+    this.platoConsultaCategoria.set('');
+  }
+
+  /**
+   * Genera preguntas inteligentes adaptadas al tipo real de producto (plato fuerte, caldo o bebida)
+   */
+  obtenerPreguntasContextualizadas(): {
+    icono: string;
+    titulo: string;
+    subtitulo: string;
+    pregunta: string;
+    autoejecutar: boolean;
+  }[] {
+    const plato = this.platoConsultaDuda();
+    const cat = this.platoConsultaCategoria();
+    if (!plato) return [];
+
+    if (this.esCategoriaBebida(cat, plato.nombre)) {
+      const esHervido = plato.nombre.toLowerCase().includes('hervido');
+      return [
+        {
+          icono: 'users',
+          titulo: esHervido ? '¿Cuántos vasos rinde la jarra?' : '¿De qué tamaño o presentación es?',
+          subtitulo: 'Conoce la capacidad exacta para tu mesa',
+          pregunta: esHervido
+            ? '¿Para cuántas personas o vasos rinde y qué sabores lleva?'
+            : '¿De qué tamaño o mililitros es y para cuántas personas alcanza?',
+          autoejecutar: true,
+        },
+        {
+          icono: 'sparkles',
+          titulo: esHervido ? '¿De qué frutas o sabores lo preparan?' : '¿La tienen bien fría o al tiempo?',
+          subtitulo: esHervido ? 'Preparación tradicional de la casa' : 'Consulta temperatura de servicio',
+          pregunta: esHervido
+            ? '¿De qué sabores o frutas tradicionales preparan este hervido?'
+            : '¿Pueden servírmela bien fría o también al tiempo sin helar?',
+          autoejecutar: true,
+        },
+        {
+          icono: 'utensils',
+          titulo: '¿Con qué plato combina mejor?',
+          subtitulo: 'Recomendación de acompañamiento',
+          pregunta: '¿Con qué platos de la carta me recomiendas acompañar esta bebida?',
+          autoejecutar: true,
+        },
+        {
+          icono: 'pencil',
+          titulo: 'Pedir con indicación especial',
+          subtitulo: esHervido ? 'Ej: bien caliente, vasos para compartir' : 'Ej: al tiempo, bien fría, vasos para compartir',
+          pregunta: 'Quiero pedirlo con esta indicación: ',
+          autoejecutar: false,
+        },
+      ];
+    }
+
+    if (this.esCategoriaCaldo(cat, plato.nombre)) {
+      return [
+        {
+          icono: 'soup',
+          titulo: '¿Qué ingredientes y cortes trae?',
+          subtitulo: 'Conoce la preparación y acompañamientos',
+          pregunta: '¿Qué ingredientes exactos, presa y guarniciones trae este caldo?',
+          autoejecutar: true,
+        },
+        {
+          icono: 'flame',
+          titulo: '¿Lleva picante en la cocción?',
+          subtitulo: 'Verifica si el caldo es suave o picante',
+          pregunta: '¿Este caldo lleva picante en su preparación o es suave?',
+          autoejecutar: true,
+        },
+        {
+          icono: 'clock',
+          titulo: '¿Está disponible ahorita recién hecho?',
+          subtitulo: 'Disponibilidad y horario en cocina',
+          pregunta: '¿Tienen disponible este caldo en este momento y cuánto demora en salir?',
+          autoejecutar: true,
+        },
+        {
+          icono: 'pencil',
+          titulo: 'Pedir con nota para cocina',
+          subtitulo: 'Ej: sin cebolla, bien caliente, sin picante',
+          pregunta: 'Quiero pedirlo pero con esta indicación: ',
+          autoejecutar: false,
+        },
+      ];
+    }
+
+    // Platos tradicionales y especialidades
+    const tieneVariantes = this.getVariantesPlato(plato).length > 1;
+    return [
+      {
+        icono: 'users',
+        titulo: tieneVariantes
+          ? '¿Cuál es la diferencia entre Medio y Entero?'
+          : '¿Para cuántas personas alcanza?',
+        subtitulo: 'Consulta el tamaño real de la porción',
+        pregunta: tieneVariantes
+          ? '¿Para cuántas personas alcanza la porción Media frente a la Entera?'
+          : '¿Para cuántas personas alcanza aproximadamente este plato?',
+        autoejecutar: true,
+      },
+      {
+        icono: 'utensils',
+        titulo: '¿Qué guarniciones e ingredientes incluye?',
+        subtitulo: 'Conoce carnes, papas, mote o ensalada',
+        pregunta: '¿Qué ingredientes y guarniciones exactas trae este plato?',
+        autoejecutar: true,
+      },
+      {
+        icono: 'flame',
+        titulo: '¿Tiene picante o locoto en la preparación?',
+        subtitulo: 'Ideal si prefieres comer suave o sin picante',
+        pregunta: '¿Es picante en su preparación o se puede pedir sin locoto / sin picante?',
+        autoejecutar: true,
+      },
+      {
+        icono: 'pencil',
+        titulo: 'Pedir con nota especial para cocina',
+        subtitulo: 'Ej: sin cebolla, poco picante, bien cocido',
+        pregunta: 'Quiero pedirlo pero con esta nota especial: ',
+        autoejecutar: false,
+      },
+    ];
   }
 
   /**

@@ -168,6 +168,26 @@
         }
       }
 
+      <!-- Sugerencias rápidas iniciales para guiar al comensal con un toque -->
+      @if (mensajes().length <= 1 && !cargando() && comandaItems().length === 0) {
+        <div class="welcome-quick-prompts animate-fade-in">
+          <span class="quick-prompts-label">Accesos rápidos:</span>
+          <div class="quick-prompts-grid">
+            @for (sug of sugerenciasInicialesChat; track sug.etiqueta) {
+              <button
+                type="button"
+                class="quick-prompt-chip"
+                [class.quick-prompt-chip--highlight]="sug.accion === 'carta'"
+                (click)="ejecutarSugerenciaInicial(sug)"
+              >
+                <lucide-icon [name]="sug.icono" [size]="14"></lucide-icon>
+                <span>{{ sug.etiqueta }}</span>
+              </button>
+            }
+          </div>
+        </div>
+      }
+
       <!-- Indicador de Escritura de n8n -->
       @if (cargando()) {
         <div class="msg-row assistant-row thinking-row animate-fade-in">
@@ -184,25 +204,24 @@
       }
     </div>
 
-    <!-- ── Banner Interactivo de la Carta en Vivo ── -->
+    <!-- ── Acceso Directo Elegante a la Carta Digital ── -->
     @if (!pedidoConfirmadoExitoso()) {
-      <div class="carta-banner-card animate-fade-in" (click)="toggleDrawerCarta()">
-        <div class="banner-badge">
-          <lucide-icon name="sparkles" [size]="11"></lucide-icon>
-          <span>CARTA DIGITAL DISPONIBLE</span>
-        </div>
+      <div class="carta-banner-card animate-fade-in" (click)="toggleDrawerCarta()" role="button" tabindex="0">
         <div class="banner-body">
           <div class="banner-icon-box">
-            <lucide-icon name="utensils-crossed" [size]="20"></lucide-icon>
+            <lucide-icon name="book-open" [size]="19"></lucide-icon>
           </div>
           <div class="banner-info">
-            <strong>Carta y Especialidades Tukuypaj</strong>
-            <p>Explora platos tradicionales, caldos y bebidas con fotos y precios</p>
+            <div class="banner-title-row">
+              <strong>Carta y Especialidades</strong>
+              <span class="banner-kicker">Menú del día</span>
+            </div>
+            <p>Platos tradicionales, caldos y bebidas con fotos y precios</p>
           </div>
-          <button type="button" class="btn-banner-ver">
+          <span class="btn-banner-ver">
             <span>Ver Carta</span>
-            <lucide-icon name="arrow-right" [size]="13"></lucide-icon>
-          </button>
+            <lucide-icon name="chevron-right" [size]="14"></lucide-icon>
+          </span>
         </div>
       </div>
     }
@@ -483,38 +502,62 @@
     </div>
   }
 
-  <!-- ── Drawer Modal de la Carta Completa ── -->
+  <!-- ── Drawer Modal Mobile-First de la Carta Digital ── -->
   @if (drawerCartaAbierto()) {
-    <div class="drawer-backdrop" (click)="toggleDrawerCarta()">
+    <div class="drawer-backdrop carta-backdrop" (click)="toggleDrawerCarta()">
       <div class="drawer-content carta-drawer-content animate-slide-up" (click)="$event.stopPropagation()">
+        <div class="sheet-drag-handle" (click)="toggleDrawerCarta()">
+          <span></span>
+        </div>
+
         <!-- Header del Drawer de Carta -->
-        <div class="drawer-header">
+        <div class="drawer-header carta-header-refined">
           <div class="drawer-title">
-            <lucide-icon name="book-open" [size]="18" class="gold-icon"></lucide-icon>
-            <span>Carta y Especialidades</span>
-            <span class="mesa-badge-gold">Mesa {{ mesaDisplay() }}</span>
+            <div class="header-book-badge">
+              <lucide-icon name="book-open" [size]="17" class="gold-icon"></lucide-icon>
+            </div>
+            <div class="carta-title-stack">
+              <div class="carta-title-row">
+                <span>Carta y Especialidades</span>
+                <span class="mesa-badge-gold">Mesa {{ mesaDisplay() }}</span>
+              </div>
+              <small class="carta-subtitle-hint">Toca un plato para ver foto y detalle o pídelo directo</small>
+            </div>
           </div>
           <button class="btn-close-drawer" (click)="toggleDrawerCarta()" aria-label="Cerrar carta">
             <lucide-icon name="x" [size]="18"></lucide-icon>
           </button>
         </div>
 
-        <!-- Buscador y Filtros -->
+        <!-- Buscador + Filtro Rápido + Categorías con Íconos -->
         <div class="carta-filter-bar">
-          <div class="search-input-box">
-            <lucide-icon name="search" [size]="15" class="search-icon-lucide"></lucide-icon>
-            <input
-              type="text"
-              class="carta-search-input"
-              placeholder="Buscar plato, hervido, refresco..."
-              [ngModel]="busquedaCarta()"
-              (ngModelChange)="busquedaCarta.set($event)"
-            />
-            @if (busquedaCarta()) {
-              <button class="btn-clear-search" (click)="busquedaCarta.set('')" aria-label="Limpiar búsqueda">
-                <lucide-icon name="x" [size]="13"></lucide-icon>
-              </button>
-            }
+          <div class="search-and-filter-row">
+            <div class="search-input-box">
+              <lucide-icon name="search" [size]="15" class="search-icon-lucide"></lucide-icon>
+              <input
+                type="text"
+                class="carta-search-input"
+                placeholder="Buscar pique, caldo, hervido, bebida..."
+                [ngModel]="busquedaCarta()"
+                (ngModelChange)="busquedaCarta.set($event)"
+              />
+              @if (busquedaCarta()) {
+                <button class="btn-clear-search" (click)="busquedaCarta.set('')" aria-label="Limpiar búsqueda">
+                  <lucide-icon name="x" [size]="14"></lucide-icon>
+                </button>
+              }
+            </div>
+
+            <button
+              type="button"
+              class="btn-filter-avail"
+              [class.active]="soloDisponiblesCarta()"
+              (click)="soloDisponiblesCarta.set(!soloDisponiblesCarta())"
+              title="Mostrar solo platos disponibles"
+            >
+              <lucide-icon name="check-circle-2" [size]="13"></lucide-icon>
+              <span>Disponibles</span>
+            </button>
           </div>
 
           <!-- Categorías Horizontales -->
@@ -525,7 +568,8 @@
               [class.active]="categoriaCartaSeleccionada() === null"
               (click)="categoriaCartaSeleccionada.set(null)"
             >
-              Todos
+              <lucide-icon name="utensils-crossed" [size]="12"></lucide-icon>
+              <span>Todos</span>
             </button>
             @for (cat of cartaService.categorias(); track cat.id) {
               <button
@@ -534,176 +578,407 @@
                 [class.active]="categoriaCartaSeleccionada() === cat.id"
                 (click)="categoriaCartaSeleccionada.set(cat.id)"
               >
-                {{ cat.nombre }} ({{ cat.platos.length }})
+                <lucide-icon [name]="getCategoriaIcono(cat.nombre)" [size]="12"></lucide-icon>
+                <span>{{ cat.nombre }}</span>
+                <span class="cat-count">{{ cat.platos.length }}</span>
               </button>
             }
           </div>
         </div>
 
-        <!-- Lista de Platos -->
+        <!-- Lista Agrupada de Platos (Scroll amplio optimizado para móvil) -->
         <div class="drawer-body carta-drawer-body">
-          @if (platosFiltradosCarta().length === 0) {
+          @if (seccionesFiltradasCarta().length === 0) {
             <div class="empty-drawer">
               <lucide-icon name="search" [size]="32" class="empty-icon-lucide"></lucide-icon>
-              <p>No se encontraron platos o bebidas.</p>
-              <small>Prueba buscando con otro término o selecciona otra categoría.</small>
+              <p>No encontramos coincidencias</p>
+              <small>Prueba con otro nombre o desactiva el filtro actual.</small>
+              @if (busquedaCarta() || soloDisponiblesCarta() || categoriaCartaSeleccionada() !== null) {
+                <button
+                  type="button"
+                  class="btn-reset-filters"
+                  (click)="busquedaCarta.set(''); soloDisponiblesCarta.set(false); categoriaCartaSeleccionada.set(null)"
+                >
+                  Ver toda la carta
+                </button>
+              }
             </div>
           } @else {
-            <div class="carta-cards-grid">
-              @for (item of platosFiltradosCarta(); track item.plato.id) {
-                <div class="plato-card-compact animate-fade-in" [class.has-in-comanda]="getCantidadEnComanda(item.plato) > 0" [class.plato-card-compact--agotado]="isAgotado(item.plato)">
-                  <!-- Lado Izquierdo: Info, porción y consulta IA -->
-                  <div class="card-info-side">
-                    <div class="card-meta-line">
-                      <span class="plato-cat-pill">{{ item.categoriaNombre }}</span>
-
-                      <!-- Estado de agotado -->
-                      @if (isAgotado(item.plato)) {
-                        <span class="stock-pill stock-pill--agotado">
-                          <lucide-icon name="ban" [size]="10"></lucide-icon>
-                          <span>Agotado</span>
-                        </span>
-                      }
-
-                      @if (getCantidadEnComanda(item.plato) > 0) {
-                        <span class="in-comanda-badge">
-                          {{ getCantidadEnComanda(item.plato) }} en comanda
-                        </span>
-                      }
-                    </div>
-
-                    <h4 class="plato-title">{{ item.plato.nombre }}</h4>
-
-                    @if (item.plato.descripcion) {
-                      <p class="plato-desc">{{ item.plato.descripcion }}</p>
-                    }
-
-                    <!-- Selector de Porciones si existen -->
-                    @if (getVariantesPlato(item.plato).length > 0) {
-                      <div class="variantes-selector-inline">
-                        <div class="var-pills">
-                          @for (v of getVariantesPlato(item.plato); track v.id) {
-                            <button
-                              type="button"
-                              class="var-pill"
-                              [class.selected]="getVarianteActual(item.plato)?.id === v.id"
-                              (click)="seleccionarVariante(item.plato.id, v, $event)"
-                            >
-                              {{ v.nombre }} <span class="var-price">Bs. {{ v.precio }}</span>
-                            </button>
-                          }
-                        </div>
+            <div class="carta-sections-list">
+              @for (sec of seccionesFiltradasCarta(); track sec.id) {
+                <section class="carta-category-section">
+                  @if (categoriaCartaSeleccionada() === null && !busquedaCarta()) {
+                    <div class="section-sticky-heading">
+                      <div class="sec-heading-left">
+                        <lucide-icon [name]="sec.icono" [size]="14"></lucide-icon>
+                        <h3>{{ sec.nombre }}</h3>
                       </div>
-                    }
+                      <span class="sec-heading-count">{{ sec.items.length }} opciones</span>
+                    </div>
+                  }
 
-                    <!-- Fila inferior: Precio y Botón de Dudas con IA -->
-                    <div class="card-action-line">
-                      <span class="plato-price">Bs. {{ getPrecioPlato(item.plato).toFixed(2) }}</span>
-
-                      <button
-                        type="button"
-                        class="btn-duda-ia"
-                        (click)="abrirConsultarDuda(item.plato, $event)"
-                        title="Consultar a Tukuy IA sobre este plato"
+                  <div class="carta-cards-grid">
+                    @for (item of sec.items; track item.plato.id) {
+                      <article
+                        class="plato-card-compact animate-fade-in"
+                        [class.has-in-comanda]="getCantidadTotalPlatoEnComanda(item.plato.id) > 0"
+                        [class.plato-card-compact--agotado]="isAgotado(item.plato)"
+                        (click)="abrirDetallePlato(item.plato, item.categoriaNombre, $event)"
                       >
-                        <lucide-icon name="message-square" [size]="12"></lucide-icon>
-                        <span>Dudas / Consultar</span>
-                      </button>
-                    </div>
-                  </div>
+                        <!-- Lado Izquierdo: Información, Porciones y Acción de Consulta -->
+                        <div class="card-info-side">
+                          <div class="card-meta-line">
+                            @if (categoriaCartaSeleccionada() !== null || busquedaCarta()) {
+                              <span class="plato-cat-pill">{{ item.categoriaNombre }}</span>
+                            }
 
-                  <!-- Lado Derecho: Foto + Acción Rápida de Pedir -->
-                  <div class="card-visual-side">
-                    <div class="plato-thumb-box">
-                      @if (getPlatoImageUrl(item.plato)) {
-                        <img [src]="getPlatoImageUrl(item.plato)" [alt]="item.plato.nombre" class="plato-thumb" loading="lazy" />
-                      } @else {
-                        <div class="plato-thumb-fallback">
-                          <lucide-icon name="utensils" [size]="24" class="gold-fallback-icon"></lucide-icon>
-                        </div>
-                      }
-                      @if (isAgotado(item.plato)) {
-                        <div class="thumb-agotado-overlay">
-                          <span>AGOTADO</span>
-                        </div>
-                      }
-                    </div>
+                            @if (isAgotado(item.plato)) {
+                              <span class="stock-pill stock-pill--agotado">
+                                <lucide-icon name="ban" [size]="10"></lucide-icon>
+                                <span>Agotado hoy</span>
+                              </span>
+                            } @else if (isPocasPorciones(item.plato)) {
+                              <span class="stock-pill stock-pill--ultimas">
+                                <lucide-icon name="clock" [size]="10"></lucide-icon>
+                                <span>Quedan {{ item.plato.stockActual }}</span>
+                              </span>
+                            }
 
-                    <!-- Botón Rápido o Stepper -->
-                    <div class="dish-cta-wrap">
-                      @if (isAgotado(item.plato)) {
-                        <button type="button" class="btn-pedir-agotado" disabled title="Plato agotado en cocina">
-                          <lucide-icon name="ban" [size]="12"></lucide-icon>
-                          <span>Agotado</span>
-                        </button>
-                      } @else if (getCantidadEnComanda(item.plato) === 0) {
-                        <button
-                          type="button"
-                          class="btn-pedir-directo"
-                          (click)="agregarDirectoAComanda(item.plato, $event)"
-                          title="Añadir a la comanda"
-                        >
-                          <lucide-icon name="plus" [size]="14"></lucide-icon>
-                          <span>Pedir</span>
-                        </button>
-                      } @else {
-                        <div class="dish-stepper-box">
-                          <button
-                            type="button"
-                            class="btn-stepper-act"
-                            (click)="cambiarCantidadDesdeCarta(item.plato, -1, $event)"
-                            aria-label="Disminuir"
-                          >
-                            <lucide-icon name="minus" [size]="11"></lucide-icon>
-                          </button>
-                          <span class="stepper-val">{{ getCantidadEnComanda(item.plato) }}</span>
-                          <button
-                            type="button"
-                            class="btn-stepper-act"
-                            [disabled]="item.plato.controlarStock && item.plato.stockActual !== null && item.plato.stockActual !== undefined && getCantidadEnComanda(item.plato) >= item.plato.stockActual"
-                            (click)="cambiarCantidadDesdeCarta(item.plato, 1, $event)"
-                            aria-label="Aumentar"
-                          >
-                            <lucide-icon name="plus" [size]="11"></lucide-icon>
-                          </button>
+                            @if (getCantidadTotalPlatoEnComanda(item.plato.id) > 0) {
+                              <span class="in-comanda-badge">
+                                <lucide-icon name="check" [size]="10"></lucide-icon>
+                                <span>{{ getCantidadTotalPlatoEnComanda(item.plato.id) }} en orden</span>
+                              </span>
+                            }
+                          </div>
+
+                          <h4 class="plato-title">{{ item.plato.nombre }}</h4>
+
+                          @if (item.plato.descripcion) {
+                            <p class="plato-desc">{{ item.plato.descripcion }}</p>
+                          }
+
+                          <!-- Selector de Porciones / Variantes con contador individual -->
+                          @if (getVariantesPlato(item.plato).length > 0) {
+                            <div class="variantes-selector-inline" (click)="$event.stopPropagation()">
+                              <div class="var-pills">
+                                @for (v of getVariantesPlato(item.plato); track v.id) {
+                                  <button
+                                    type="button"
+                                    class="var-pill"
+                                    [class.selected]="getVarianteActual(item.plato)?.id === v.id"
+                                    (click)="seleccionarVariante(item.plato.id, v, $event)"
+                                  >
+                                    <span>{{ v.nombre }}</span>
+                                    <span class="var-price">Bs. {{ v.precio }}</span>
+                                    @if (getCantidadVarianteEnComanda(item.plato.id, v.id) > 0) {
+                                      <span class="var-qty-dot">{{ getCantidadVarianteEnComanda(item.plato.id, v.id) }}</span>
+                                    }
+                                  </button>
+                                }
+                              </div>
+                            </div>
+                          }
+
+                          <!-- Fila inferior: Precio claro + Botones Ver / Consultar IA -->
+                          <div class="card-action-line">
+                            <div class="price-block">
+                              <span class="plato-price">Bs. {{ getPrecioPlato(item.plato).toFixed(2) }}</span>
+                            </div>
+
+                            <div class="card-secondary-btns" (click)="$event.stopPropagation()">
+                              <button
+                                type="button"
+                                class="btn-duda-ia"
+                                (click)="abrirConsultarDuda(item.plato, $event, item.categoriaNombre)"
+                                title="Preguntar a Tukuy IA sobre este producto"
+                              >
+                                <lucide-icon name="sparkles" [size]="12"></lucide-icon>
+                                <span>Preguntar IA</span>
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                      }
-                    </div>
+
+                        <!-- Lado Derecho: Foto con indicador de vista + Botón Pedir / Stepper -->
+                        <div class="card-visual-side">
+                          <div class="plato-thumb-box">
+                            @if (getPlatoImageUrl(item.plato)) {
+                              <img [src]="getPlatoImageUrl(item.plato)" [alt]="item.plato.nombre" class="plato-thumb" loading="lazy" />
+                            } @else {
+                              <div class="plato-thumb-fallback">
+                                <lucide-icon name="utensils" [size]="24" class="gold-fallback-icon"></lucide-icon>
+                              </div>
+                            }
+
+                            @if (isAgotado(item.plato)) {
+                              <div class="thumb-agotado-overlay">
+                                <span>AGOTADO</span>
+                              </div>
+                            } @else {
+                              <span class="thumb-zoom-hint" title="Ver detalle y foto">
+                                <lucide-icon name="eye" [size]="11"></lucide-icon>
+                              </span>
+                            }
+                          </div>
+
+                          <!-- Acción Rápida (1 toque) sin abrir modal -->
+                          <div class="dish-cta-wrap" (click)="$event.stopPropagation()">
+                            @if (isAgotado(item.plato)) {
+                              <button type="button" class="btn-pedir-agotado" disabled>
+                                <span>Sin stock</span>
+                              </button>
+                            } @else if (getCantidadEnComanda(item.plato) === 0) {
+                              <button
+                                type="button"
+                                class="btn-pedir-directo"
+                                (click)="agregarDirectoAComanda(item.plato, $event)"
+                              >
+                                <lucide-icon name="plus" [size]="14"></lucide-icon>
+                                <span>Pedir</span>
+                              </button>
+                            } @else {
+                              <div class="dish-stepper-box">
+                                <button
+                                  type="button"
+                                  class="btn-stepper-act"
+                                  (click)="cambiarCantidadDesdeCarta(item.plato, -1, $event)"
+                                  aria-label="Disminuir"
+                                >
+                                  <lucide-icon name="minus" [size]="12"></lucide-icon>
+                                </button>
+                                <span class="stepper-val">{{ getCantidadEnComanda(item.plato) }}</span>
+                                <button
+                                  type="button"
+                                  class="btn-stepper-act"
+                                  [disabled]="item.plato.controlarStock && item.plato.stockActual !== null && item.plato.stockActual !== undefined && getCantidadTotalPlatoEnComanda(item.plato.id) >= item.plato.stockActual"
+                                  (click)="cambiarCantidadDesdeCarta(item.plato, 1, $event)"
+                                  aria-label="Aumentar"
+                                >
+                                  <lucide-icon name="plus" [size]="12"></lucide-icon>
+                                </button>
+                              </div>
+                            }
+                          </div>
+                        </div>
+                      </article>
+                    }
                   </div>
-                </div>
+                </section>
               }
             </div>
           }
         </div>
 
-        <!-- Footer del Drawer de Carta -->
-        <div class="drawer-footer carta-drawer-footer">
-          <div class="comanda-counter-hint" (click)="toggleDrawerCarta(); toggleDrawerComanda()">
-            <div class="c-hint-left">
-              <lucide-icon name="shopping-bag" [size]="15"></lucide-icon>
-              <span>Comanda actual: <strong>{{ comandaItems().length }} platos (Bs. {{ totalComanda().toFixed(2) }})</strong></span>
+        <!-- Footer Inteligente Adaptativo: Compacto si solo explora, Barra de Acción si ya eligió platos -->
+        <div class="drawer-footer carta-drawer-footer" [class.has-items]="comandaItems().length > 0">
+          @if (comandaItems().length === 0) {
+            <div class="carta-explore-bar">
+              <div class="explore-hint">
+                <lucide-icon name="eye" [size]="14"></lucide-icon>
+                <span>Modo lectura · Puedes solo mirar o tocar <strong>+ Pedir</strong></span>
+              </div>
+              <button type="button" class="btn-volver-compact" (click)="toggleDrawerCarta()">
+                <lucide-icon name="message-circle" [size]="14"></lucide-icon>
+                <span>Ir al Chat</span>
+              </button>
             </div>
-            <span class="link-ver-comanda">Ver comanda ➔</span>
-          </div>
-          <button class="btn-listo-volver" (click)="toggleDrawerCarta()">
-            <lucide-icon name="arrow-left" [size]="15"></lucide-icon>
-            <span>Volver al Chat con Tukuy IA</span>
-          </button>
+          } @else {
+            <div class="carta-checkout-bar">
+              <button
+                type="button"
+                class="btn-ver-orden-pill"
+                (click)="toggleDrawerCarta(); toggleDrawerComanda()"
+              >
+                <span class="orden-qty-circle">{{ totalUnidadesBorrador() }}</span>
+                <div class="orden-meta-txt">
+                  <span class="o-label">Ver mi orden</span>
+                  <strong class="o-total">Bs. {{ totalComanda().toFixed(2) }}</strong>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                class="btn-enviar-desde-carta"
+                [disabled]="marchando()"
+                (click)="marcharDesdeCarta()"
+              >
+                <lucide-icon name="send" [size]="15"></lucide-icon>
+                <span>Enviar a Cocina</span>
+              </button>
+            </div>
+          }
         </div>
       </div>
     </div>
   }
 
-  <!-- ── Modal de Preguntas Frecuentes / Dudas con Tukuy IA ── -->
-  @if (platoConsultaDuda()) {
+  <!-- ── Bottom Sheet de Visualización Detallada y Personalización del Plato ── -->
+  @if (platoDetalleVista(); as detalle) {
+    <div class="duda-backdrop detalle-plato-backdrop animate-fade-in" (click)="cerrarDetallePlato()">
+      <div class="detalle-plato-sheet animate-slide-up" (click)="$event.stopPropagation()">
+        <!-- Cabecera Fotográfica Grande -->
+        <div class="detalle-hero-media">
+          @if (getPlatoImageUrl(detalle.plato)) {
+            <img [src]="getPlatoImageUrl(detalle.plato)" [alt]="detalle.plato.nombre" class="detalle-hero-img" />
+          } @else {
+            <div class="detalle-hero-fallback">
+              <lucide-icon name="utensils" [size]="42"></lucide-icon>
+            </div>
+          }
+          <div class="detalle-hero-gradient"></div>
+
+          <button type="button" class="btn-close-hero" (click)="cerrarDetallePlato()" aria-label="Cerrar vista">
+            <lucide-icon name="x" [size]="18"></lucide-icon>
+          </button>
+
+          <div class="detalle-hero-badges">
+            <span class="hero-cat-tag">{{ detalle.categoriaNombre }}</span>
+            @if (isAgotado(detalle.plato)) {
+              <span class="stock-pill stock-pill--agotado">Agotado en cocina</span>
+            } @else if (isPocasPorciones(detalle.plato)) {
+              <span class="stock-pill stock-pill--ultimas">Últimas {{ detalle.plato.stockActual }} porciones</span>
+            } @else {
+              <span class="stock-pill stock-pill--disponible">Disponible ahora</span>
+            }
+          </div>
+        </div>
+
+        <!-- Cuerpo de Información y Personalización -->
+        <div class="detalle-body-scroll">
+          <div class="detalle-heading-row">
+            <h4>{{ detalle.plato.nombre }}</h4>
+            <span class="detalle-main-price">
+              Bs. {{ (getPrecioPlato(detalle.plato) * cantidadDetalle()).toFixed(2) }}
+            </span>
+          </div>
+
+          @if (detalle.plato.descripcion) {
+            <p class="detalle-full-desc">{{ detalle.plato.descripcion }}</p>
+          } @else {
+            <p class="detalle-full-desc">Preparación tradicional elaborada al momento en la cocina de Peña Restaurant Tukuypaj.</p>
+          }
+
+          @if (detalle.plato.horaInicio && detalle.plato.horaFin) {
+            <div class="detalle-schedule-info">
+              <lucide-icon name="clock" [size]="13"></lucide-icon>
+              <span>Horario habitual de atención: {{ detalle.plato.horaInicio }} a {{ detalle.plato.horaFin }}</span>
+            </div>
+          }
+
+          <!-- Selección de Tamaño / Porción -->
+          @if (getVariantesPlato(detalle.plato).length > 0) {
+            <div class="detalle-section-block">
+              <span class="detalle-block-title">Elige la porción o presentación</span>
+              <div class="detalle-variantes-grid">
+                @for (v of getVariantesPlato(detalle.plato); track v.id) {
+                  <button
+                    type="button"
+                    class="detalle-var-card"
+                    [class.selected]="getVarianteActual(detalle.plato)?.id === v.id"
+                    (click)="seleccionarVariante(detalle.plato.id, v)"
+                  >
+                    <span class="dv-name">{{ v.nombre }}</span>
+                    <strong class="dv-price">Bs. {{ v.precio | number:'1.2-2' }}</strong>
+                  </button>
+                }
+              </div>
+            </div>
+          }
+
+          <!-- Notas Rápidas Opcionales (1 toque) -->
+          @if (!isAgotado(detalle.plato)) {
+            <div class="detalle-section-block">
+              <span class="detalle-block-title">
+                {{ esCategoriaBebida(detalle.categoriaNombre, detalle.plato.nombre) ? 'Preferencias opcionales de servicio' : 'Preferencias opcionales para cocina' }}
+              </span>
+              <div class="detalle-note-chips">
+                @for (chip of getChipsNotaRapida(detalle.plato, detalle.categoriaNombre); track chip) {
+                  <button
+                    type="button"
+                    class="note-chip-btn"
+                    [class.active]="tieneChipNotaActivo(chip)"
+                    (click)="toggleChipNotaDetalle(chip)"
+                  >
+                    @if (tieneChipNotaActivo(chip)) {
+                      <lucide-icon name="check" [size]="11"></lucide-icon>
+                    }
+                    <span>{{ chip }}</span>
+                  </button>
+                }
+              </div>
+              <input
+                type="text"
+                class="detalle-note-input"
+                [placeholder]="getPlaceholderNotaDetalle(detalle.plato, detalle.categoriaNombre)"
+                [ngModel]="notaDetalle()"
+                (ngModelChange)="notaDetalle.set($event)"
+              />
+            </div>
+          }
+
+          <!-- Acceso Directo a Consultar sobre este plato a Tukuy IA -->
+          <button type="button" class="btn-ask-ia-inline" (click)="consultarDesdeDetalle()">
+            <lucide-icon name="sparkles" [size]="15"></lucide-icon>
+            <span>¿Tienes dudas sobre este producto? Pregúntale a Tukuy IA</span>
+            <lucide-icon name="chevron-right" [size]="15"></lucide-icon>
+          </button>
+        </div>
+
+        <!-- Barra Inferior del Detalle: Solo cerrar o Agregar con Cantidad -->
+        <div class="detalle-footer-bar">
+          @if (isAgotado(detalle.plato)) {
+            <button type="button" class="btn-detalle-cerrar-full" (click)="cerrarDetallePlato()">
+              Volver a la Carta
+            </button>
+          } @else {
+            <div class="detalle-qty-stepper">
+              <button type="button" (click)="ajustarCantidadDetalle(-1)" [disabled]="cantidadDetalle() <= 1" aria-label="Menos">
+                <lucide-icon name="minus" [size]="15"></lucide-icon>
+              </button>
+              <span>{{ cantidadDetalle() }}</span>
+              <button type="button" (click)="ajustarCantidadDetalle(1)" aria-label="Más">
+                <lucide-icon name="plus" [size]="15"></lucide-icon>
+              </button>
+            </div>
+
+            <button type="button" class="btn-detalle-add-cta" (click)="confirmarAgregarDesdeDetalle()">
+              <lucide-icon name="plus-circle" [size]="16"></lucide-icon>
+              <span>Agregar · Bs. {{ (getPrecioPlato(detalle.plato) * cantidadDetalle()).toFixed(2) }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- ── Bottom Sheet de Preguntas Inteligentes Contextualizadas con Tukuy IA ── -->
+  @if (platoConsultaDuda(); as platoDuda) {
     <div class="duda-backdrop animate-fade-in" (click)="cerrarConsultarDuda()">
       <div class="duda-sheet animate-slide-up" (click)="$event.stopPropagation()">
+        <div class="sheet-drag-handle" (click)="cerrarConsultarDuda()">
+          <span></span>
+        </div>
+
         <div class="duda-sheet-header">
           <div class="duda-title-group">
-            <lucide-icon name="sparkles" [size]="16" class="gold-icon"></lucide-icon>
+            @if (getPlatoImageUrl(platoDuda)) {
+              <img [src]="getPlatoImageUrl(platoDuda)" [alt]="platoDuda.nombre" class="duda-mini-thumb" />
+            } @else {
+              <div class="duda-icon-fallback">
+                <lucide-icon name="sparkles" [size]="16" class="gold-icon"></lucide-icon>
+              </div>
+            }
             <div>
-              <span class="duda-kicker">CONSULTA A TUKUY IA</span>
-              <h4>{{ platoConsultaDuda()?.nombre }}</h4>
+              <span class="duda-kicker">CONSULTA RÁPIDA CON TUKUY IA</span>
+              <h4>{{ platoDuda.nombre }}</h4>
+              <small class="duda-price-sub">
+                @if (getVarianteActual(platoDuda); as varAct) {
+                  {{ varAct.nombre }} · Bs. {{ varAct.precio }}
+                } @else {
+                  Bs. {{ getPrecioPlato(platoDuda).toFixed(2) }}
+                }
+              </small>
             </div>
           </div>
           <button class="btn-close-duda" (click)="cerrarConsultarDuda()" aria-label="Cerrar">
@@ -711,56 +986,25 @@
           </button>
         </div>
 
-        <p class="duda-sheet-subtitle">Selecciona una duda común o escribe una indicación especial:</p>
+        <p class="duda-sheet-subtitle">Toca una pregunta frecuente o escribe tu propia consulta:</p>
 
         <div class="duda-sheet-actions">
-          <button
-            type="button"
-            class="duda-sheet-btn"
-            (click)="enviarConsultaTukuyIA('¿Para cuántas personas rinde o alcanza este plato?')"
-          >
-            <div class="duda-btn-icon"><lucide-icon name="users" [size]="15"></lucide-icon></div>
-            <div class="duda-btn-text">
-              <strong>¿Para cuántas personas alcanza?</strong>
-              <small>Consulta el rendimiento y porción</small>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            class="duda-sheet-btn"
-            (click)="enviarConsultaTukuyIA('¿Qué ingredientes o guarniciones exactas trae?')"
-          >
-            <div class="duda-btn-icon"><lucide-icon name="utensils" [size]="15"></lucide-icon></div>
-            <div class="duda-btn-text">
-              <strong>¿Qué guarniciones trae?</strong>
-              <small>Conoce los acompañamientos del plato</small>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            class="duda-sheet-btn"
-            (click)="enviarConsultaTukuyIA('¿Es picante o lleva locoto en la preparación?')"
-          >
-            <div class="duda-btn-icon"><lucide-icon name="flame" [size]="15"></lucide-icon></div>
-            <div class="duda-btn-text">
-              <strong>¿Tiene picante o locoto?</strong>
-              <small>Verifica el nivel de picante</small>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            class="duda-sheet-btn"
-            (click)="enviarConsultaTukuyIA('Quiero pedirlo pero con una nota especial: ', false)"
-          >
-            <div class="duda-btn-icon"><lucide-icon name="pencil" [size]="15"></lucide-icon></div>
-            <div class="duda-btn-text">
-              <strong>Pedir con nota especial</strong>
-              <small>Ej: sin cebolla, bien cocido, sin hielo</small>
-            </div>
-          </button>
+          @for (q of obtenerPreguntasContextualizadas(); track q.titulo) {
+            <button
+              type="button"
+              class="duda-sheet-btn"
+              (click)="enviarConsultaTukuyIA(q.pregunta, q.autoejecutar)"
+            >
+              <div class="duda-btn-icon">
+                <lucide-icon [name]="q.icono" [size]="15"></lucide-icon>
+              </div>
+              <div class="duda-btn-text">
+                <strong>{{ q.titulo }}</strong>
+                <small>{{ q.subtitulo }}</small>
+              </div>
+              <lucide-icon name="chevron-right" [size]="14" class="duda-chevron"></lucide-icon>
+            </button>
+          }
 
           <button
             type="button"
@@ -769,9 +1013,10 @@
           >
             <div class="duda-btn-icon"><lucide-icon name="message-square" [size]="15"></lucide-icon></div>
             <div class="duda-btn-text">
-              <strong>Escribir otra pregunta en el chat</strong>
-              <small>Chatea libremente con Tukuy IA</small>
+              <strong>Escribir mi propia pregunta en el chat</strong>
+              <small>Chatea libremente con Tukuy IA sobre este producto</small>
             </div>
+            <lucide-icon name="chevron-right" [size]="14" class="duda-chevron"></lucide-icon>
           </button>
         </div>
       </div>
