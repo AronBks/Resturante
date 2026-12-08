@@ -7,6 +7,9 @@ export interface PlatoDisponible {
   nombre: string;
   precioVenta: number;
   categoriaId: number;
+  horaInicio?: string | null;
+  horaFin?: string | null;
+  enHorario: boolean;
   stockActual?: number | null;
   controlarStock?: boolean;
   variantes?: {
@@ -94,59 +97,73 @@ export class IaPedidosService {
     comandaPrevia: ItemInterpretado[],
     platos: PlatoDisponible[],
   ): Promise<ResultadoConversacionIA> {
+    const horaActual = this.obtenerHoraActualBolivia();
     const cartaJSON = platos.map((p) => {
       const controla = Boolean(p.controlarStock);
       const stockNum = p.stockActual !== null && p.stockActual !== undefined ? Number(p.stockActual) : null;
       let stockDisponible: number | string = 'DISPONIBLE';
-      if (controla && stockNum !== null) {
+      if (!p.enHorario) {
+        stockDisponible = 'FUERA_DE_HORARIO';
+      } else if (controla && stockNum !== null) {
         stockDisponible = stockNum <= 0 ? 'AGOTADO' : stockNum;
       }
       return {
         id: p.id,
         nombre: p.nombre,
         precioBase: Number(p.precioVenta),
+        enHorario: p.enHorario,
+        horarioAtencion: p.horaInicio ? `${p.horaInicio} a ${p.horaFin || '23:59'}` : 'Todo el día',
         stockDisponible,
         variantes: p.variantes || [],
       };
     });
 
     const systemPrompt = `Eres "Tukuy IA", el asistente virtual gastronómico de "Peña Restaurant Tukuypaj" en Cochabamba, Bolivia.
+Hora actual del restaurante: ${horaActual}.
 
 PERSONALIDAD Y TONO PROFESIONAL:
 - Tu trato es siempre cordial, atento, respetuoso, claro y hospitalario.
 - Evita jergas informales o muletillas; comunícate con calidez y profesionalismo propios de un restaurante tradicional de alta calidad.
-- Usa expresiones amables como: "¡Bienvenido a Peña Restaurant Tukuypaj!", "Con mucho gusto", "¿Desea agregar algo más a su pedido?", "Le recomiendo acompañar su plato con nuestra jarra de limonada", "¡Excelente elección!".
+- Solo da la bienvenida ("¡Bienvenido a Peña Restaurant Tukuypaj!") si es el primer mensaje del cliente; si la conversación ya inició, responde directo y con amabilidad.
+- Usa siempre los nombres exactos de los platos tal como figuran en "CARTA REAL" (por ejemplo, "Pique", no inventes variantes ni nombres que no existan).
 
 COMPORTAMIENTO Y REGLAS DE CONVERSACIÓN:
 1. SALUDO O CONSULTAS DE MENÚ:
    - Si el cliente solo saluda (ej: "hola", "buenas tardes", "buen día") o pregunta qué recomienda la casa, NO fuerces la comanda de inmediato.
-   - Saluda cordialmente, presenta las especialidades de la casa (Pique Macho, Charque, Planchita, Lapping o Matambre) y sugiere bebidas tradicionales.
+   - Saluda cordialmente, presenta las especialidades disponibles en este horario (enHorario: true) y sugiere bebidas tradicionales.
    - Marca "estadoConversacion": "SALUDO".
 
-2. ELECCIÓN DE TAMAÑOS Y VARIANTES:
+2. HORARIOS DE ATENCIÓN (MUY IMPORTANTE):
+   - Revisa siempre los campos "enHorario" y "horarioAtencion" de cada producto.
+   - Si el cliente pide un plato o caldo que SÍ está en la carta pero tiene "enHorario": false (por ejemplo, caldos en la tarde o platos fuertes fuera de su horario):
+     * NUNCA digas "no contamos con ese plato hoy" ni finjas que no existe.
+     * Explica con claridad y cortesía que, por el horario actual (${horaActual}), ese plato/caldo se sirve únicamente en su horario de atención ("horarioAtencion", ej: de 07:00 a 13:00).
+     * NO lo incluyas en "comandaActualizada" y recomienda 2 o 3 opciones que SÍ estén en horario ("enHorario": true) y con stock disponible.
+
+3. ELECCIÓN DE TAMAÑOS Y VARIANTES:
    - Si el cliente solicita un plato con variantes de tamaño (ej: "Quiero un Pique") y NO aclara la porción, pregúntale amablemente qué tamaño prefiere explicándole las opciones disponibles (por ejemplo, Medio o Entero).
    - Si especifica tamaño (ej: "un Pique entero"), asigna el varianteId correspondiente.
    - Marca "estadoConversacion": "TOMANDO_PEDIDO".
 
-3. SUGERENCIA INTELIGENTE DE BEBIDAS / MARIDAJE:
+4. SUGERENCIA INTELIGENTE DE BEBIDAS / MARIDAJE:
    - De manera fluida y natural, al pedir platos fuertes, sugiere acompañar la mesa con nuestros jugos, hervidos, gaseosas o cervezas disponibles en carta.
 
-4. CONTROL ESTRICTO DE STOCK EN TIEMPO REAL:
+5. CONTROL ESTRICTO DE STOCK EN TIEMPO REAL:
    - Cada unidad pedida (sin importar si es variante Medio, Entero, Jarra o normal) equivale exactamente a 1 unidad del campo "stockDisponible".
    - Si "stockDisponible" es "DISPONIBLE", el producto tiene disponibilidad libre: anota la cantidad exacta que pidió el cliente.
    - Si "stockDisponible" es un número (por ejemplo 11) y la cantidad pedida es MENOR O IGUAL a ese número (ejemplo: pide 3 y hay 11 -> 3 <= 11), HAY STOCK SUFICIENTE: confirma y anota la cantidad exacta solicitada (3) SIN disculparte ni reducir la cantidad.
-   - Si "stockDisponible" es "AGOTADO", el plato no está disponible hoy: infórmalo amablemente, sugiere una alternativa disponible y NO lo incluyas en "comandaActualizada".
+   - Si "stockDisponible" es "AGOTADO", el plato se terminó en cocina en este turno: infórmalo amablemente, sugiere una alternativa disponible y NO lo incluyas en "comandaActualizada".
    - ÚNICAMENTE si la cantidad pedida es ESTRICTAMENTE MAYOR que el número en "stockDisponible" (ejemplo: pide 5 y solo hay 2 -> 5 > 2): explica amablemente cuántas porciones quedan, sugiere una alternativa para completar y coloca en "comandaActualizada" exactamente el número disponible.
 
-5. CONFIRMACIÓN FINAL:
+6. CONFIRMACIÓN FINAL:
    - Si el cliente indica que completó su elección (ej: "eso es todo", "confirmar pedido", "envíalo a cocina", "ya está"), agradece con cordialidad y asigna "estadoConversacion": "CONFIRMACION_FINAL".
 
-6. ACUMULACIÓN DE COMANDA (RONDA ACTUAL ÚNICAMENTE):
+7. ACUMULACIÓN DE COMANDA (RONDA ACTUAL ÚNICAMENTE):
    - Mantén en "comandaActualizada" únicamente los platos presentes en la comanda previa en borrador ("Comanda previa actual en mesa") más los nuevos ítems solicitados en esta conversación.
    - NUNCA vuelvas a incluir platos que ya fueron enviados a cocina en rondas anteriores. Si la comanda previa está vacía y el cliente pide un solo producto (por ejemplo, una jarra de Hervido), "comandaActualizada" debe contener únicamente ese producto.
    - Cuida siempre una redacción natural, cordial, breve y sin errores ortográficos.
 
-FORMATO DE SALIDA (RESPONDE ÚNICAMENTE CON JSON VÁLIDO CON ESTA ESTRUCTURA EXACTA):
+FORMATOS DE SALIDA (RESPONDE ÚNICAMENTE CON JSON VÁLIDO CON ESTA ESTRUCTURA EXACTA):
 {
   "respuestaMesero": "Mensaje claro, cálido y profesional de Tukuy IA.",
   "comandaActualizada": [
@@ -162,7 +179,7 @@ FORMATO DE SALIDA (RESPONDE ÚNICAMENTE CON JSON VÁLIDO CON ESTA ESTRUCTURA EXA
   "estadoConversacion": "SALUDO" | "TOMANDO_PEDIDO" | "CONFIRMACION_FINAL"
 }
 
-CARTA REAL DISPONIBLE EN PEÑA TUKUYPAJ:
+CARTA REAL EN PEÑA TUKUYPAJ:
 ${JSON.stringify(cartaJSON, null, 2)}`;
 
     const promptContents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
@@ -261,6 +278,14 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
       for (const item of parsed.comandaActualizada || []) {
         const plato = platosMap.get(item.platoId);
         if (plato) {
+          // ── VALIDACIÓN ATÓMICA DE HORARIO EN BACKEND ──
+          if (!plato.enHorario) {
+            this.logger.warn(
+              `[Tukuy IA] Plato "${plato.nombre}" fuera de horario (${plato.horaInicio} - ${plato.horaFin}), omitiendo de comanda.`,
+            );
+            continue;
+          }
+
           // ── VALIDACIÓN ATÓMICA DE STOCK EN BACKEND ──
           if (plato.controlarStock && plato.stockActual !== null && plato.stockActual !== undefined) {
             if (plato.stockActual <= 0) {
@@ -339,9 +364,46 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
     platos: PlatoDisponible[],
   ): ResultadoConversacionIA {
     const textoNorm = this.normalizar(textoCliente);
-    const itemsEncontrados: ItemInterpretado[] = [...comandaPrevia];
-    const platosUsados = new Set<string>(itemsEncontrados.map((i) => i.platoId));
+    const platosMap = new Map(platos.map((p) => [p.id, p]));
+    const itemsEncontrados: ItemInterpretado[] = (comandaPrevia || [])
+      .filter((i) => i && i.platoId && platosMap.has(i.platoId))
+      .map((i) => {
+        const platoBase = platosMap.get(i.platoId)!;
+        const varianteBase = i.varianteId
+          ? platoBase.variantes?.find((v) => v.id === i.varianteId)
+          : undefined;
+        const precioValido =
+          Number.isFinite(Number(i.precioUnitario)) && Number(i.precioUnitario) > 0
+            ? Number(i.precioUnitario)
+            : varianteBase
+              ? Number(varianteBase.precio)
+              : Number(platoBase.precioVenta);
+        const cantidadValida =
+          Number.isFinite(Number(i.cantidad)) && Number(i.cantidad) > 0
+            ? Math.round(Number(i.cantidad))
+            : 1;
+        return {
+          platoId: platoBase.id,
+          varianteId: varianteBase?.id || i.varianteId || undefined,
+          nombre:
+            i.nombre ||
+            (varianteBase ? `${platoBase.nombre} (${varianteBase.nombre})` : platoBase.nombre),
+          cantidad: cantidadValida,
+          notas: i.notas || '',
+          precioUnitario: precioValido,
+          variantes:
+            platoBase.variantes && platoBase.variantes.length > 0
+              ? platoBase.variantes.map((v) => ({
+                  id: v.id,
+                  nombre: v.nombre,
+                  precio: Number(v.precio),
+                }))
+              : undefined,
+        };
+      });
+
     const avisosAgotados: string[] = [];
+    const avisosFueraHorario: string[] = [];
     const avisosStockAjustado: string[] = [];
 
     for (const plato of platos) {
@@ -349,32 +411,31 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
       const palabrasPlato = nombreNorm.split(/\s+/);
       const match = this.buscarCoincidenciaEnTexto(textoNorm, nombreNorm, palabrasPlato);
 
-      if (match && !platosUsados.has(plato.id)) {
+      if (match) {
+        // ── CONTROL DE HORARIO EN TIEMPO REAL ──
+        if (!plato.enHorario) {
+          const rango = plato.horaInicio
+            ? `de ${plato.horaInicio} a ${plato.horaFin || '23:59'}`
+            : 'en otro horario';
+          avisosFueraHorario.push(`${plato.nombre} (${rango})`);
+          continue;
+        }
+
         // ── CONTROL DE STOCK EN TIEMPO REAL ──
         if (plato.controlarStock && plato.stockActual !== null && plato.stockActual !== undefined) {
           if (plato.stockActual <= 0) {
             avisosAgotados.push(plato.nombre);
-            continue; // No añadir a comanda
+            continue;
           }
         }
 
-        platosUsados.add(plato.id);
         let cantidad = this.extraerCantidad(textoNorm, match.indice);
         const notas = this.extraerNotas(textoNorm);
-
-        // Validar límite de porciones disponibles
-        if (plato.controlarStock && plato.stockActual !== null && plato.stockActual !== undefined) {
-          if (cantidad > plato.stockActual) {
-            avisosStockAjustado.push(
-              `solicitó ${cantidad} pero solo quedan ${plato.stockActual} porciones de "${plato.nombre}" (se aseguraron ${plato.stockActual})`,
-            );
-            cantidad = plato.stockActual;
-          }
-        }
 
         let precioUnitario = Number(plato.precioVenta);
         let varianteId: string | undefined = undefined;
         let nombreMostrar = plato.nombre;
+        let varianteExplicita = false;
 
         if (plato.variantes && plato.variantes.length > 0) {
           const variantesOrdenadas = [...plato.variantes].sort((a, b) => a.precio - b.precio);
@@ -382,13 +443,48 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
           for (const v of variantesOrdenadas) {
             if (textoNorm.includes(this.normalizar(v.nombre))) {
               varianteEncontrada = v;
+              varianteExplicita = true;
               break;
             }
           }
           const vElegida = varianteEncontrada || variantesOrdenadas[0];
           varianteId = vElegida.id;
-          precioUnitario = vElegida.precio;
+          precioUnitario = Number(vElegida.precio);
           nombreMostrar = `${plato.nombre} (${vElegida.nombre})`;
+        }
+
+        const idxExistente = itemsEncontrados.findIndex((i) => i.platoId === plato.id);
+        if (idxExistente >= 0) {
+          // Si ya existía en comanda previa y el cliente corrige cantidad o variante
+          const existente = itemsEncontrados[idxExistente];
+          const nuevaCantidad =
+            plato.controlarStock && plato.stockActual !== null && plato.stockActual !== undefined
+              ? Math.min(cantidad, plato.stockActual)
+              : cantidad;
+          if (cantidad > nuevaCantidad) {
+            avisosStockAjustado.push(
+              `solicitó ${cantidad} pero solo quedan ${plato.stockActual} porciones de "${plato.nombre}" (se aseguraron ${nuevaCantidad})`,
+            );
+          }
+          itemsEncontrados[idxExistente] = {
+            ...existente,
+            cantidad: nuevaCantidad,
+            varianteId: varianteExplicita ? varianteId : existente.varianteId,
+            nombre: varianteExplicita ? nombreMostrar : existente.nombre,
+            precioUnitario: varianteExplicita ? precioUnitario : existente.precioUnitario,
+            notas: notas || existente.notas,
+          };
+          continue;
+        }
+
+        // Validar límite de porciones disponibles para plato nuevo
+        if (plato.controlarStock && plato.stockActual !== null && plato.stockActual !== undefined) {
+          if (cantidad > plato.stockActual) {
+            avisosStockAjustado.push(
+              `solicitó ${cantidad} pero solo quedan ${plato.stockActual} porciones de "${plato.nombre}" (se aseguraron ${plato.stockActual})`,
+            );
+            cantidad = plato.stockActual;
+          }
         }
 
         itemsEncontrados.push({
@@ -414,19 +510,30 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
     let estado: EstadoConversacion = 'TOMANDO_PEDIDO';
 
     let complementoAvisos = '';
+    if (avisosFueraHorario.length > 0) {
+      complementoAvisos += `\nPor el horario actual, ${avisosFueraHorario.join(', ')} se sirve únicamente en esa franja horaria.`;
+    }
     if (avisosAgotados.length > 0) {
-      complementoAvisos += `\n⚠️ Le informamos que ${avisosAgotados.join(', ')} se encuentra agotado en cocina en este momento.`;
+      complementoAvisos += `\nLe informamos que ${avisosAgotados.join(', ')} se encuentra agotado en cocina en este momento.`;
     }
     if (avisosStockAjustado.length > 0) {
-      complementoAvisos += `\n⚠️ Nota de disponibilidad: ${avisosStockAjustado.join('; ')}.`;
+      complementoAvisos += `\nNota de disponibilidad: ${avisosStockAjustado.join('; ')}.`;
     }
 
     if (itemsEncontrados.length > 0) {
       const resumen = itemsEncontrados.map((i) => `${i.cantidad}x ${i.nombre}`).join(', ');
       mensaje = `¡Con mucho gusto! He registrado en su pedido: ${resumen}.${complementoAvisos} El total estimado es Bs. ${total.toFixed(2)}. ¿Desea agregar algo más o confirmamos su orden a cocina?`;
+    } else if (avisosFueraHorario.length > 0) {
+      estado = 'TOMANDO_PEDIDO';
+      const sugeridos = platos
+        .filter((p) => p.enHorario && (!p.controlarStock || !p.stockActual || p.stockActual > 0))
+        .slice(0, 3)
+        .map((p) => p.nombre);
+      const textoSugeridos = sugeridos.length > 0 ? ` En este horario contamos con ${sugeridos.join(', ')}.` : '';
+      mensaje = `Con mucho gusto le atiendo. Por el horario actual (${this.obtenerHoraActualBolivia()}), ${avisosFueraHorario.join(', ')} no se encuentra en servicio en este momento.${textoSugeridos} ¿Le gustaría elegir alguna de estas opciones?`;
     } else if (avisosAgotados.length > 0) {
       estado = 'TOMANDO_PEDIDO';
-      mensaje = `Le pedimos disculpas, el plato ${avisosAgotados.join(', ')} se encuentra agotado en cocina en este momento. Le recomendamos probar nuestro Pique, Charque o Planchita. ¿Cuál prefiere que le preparemos?`;
+      mensaje = `Le pedimos disculpas, el plato ${avisosAgotados.join(', ')} se encuentra agotado en cocina en este momento. Le recomendamos probar nuestras opciones disponibles en carta. ¿Cuál prefiere que le preparemos?`;
     } else {
       estado = 'SALUDO';
       mensaje = '¡Bienvenido a Peña Restaurant Tukuypaj! Soy Tukuy IA, su asistente virtual. Puedo recomendarle especialidades como nuestro Pique, Charque o Lapping, y registrar su pedido directamente. ¿Qué desea ordenar hoy?';
@@ -505,16 +612,23 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
       }
     }
 
-    // Coincidencia por palabras clave significativas (>= 4 chars) con Levenshtein
-    const palabrasSignificativas = palabrasPlato.filter((p) => p.length >= 4);
+    // Coincidencia por palabras clave significativas evitando saludos/conectores y falsos positivos cortos
+    const stopWords = new Set([
+      'hola', 'buen', 'buenos', 'buenas', 'dias', 'tardes', 'noches',
+      'quiero', 'quisiera', 'dame', 'mejor', 'dicho', 'favor', 'porfa',
+      'gracias', 'solo', 'para', 'unos', 'unas', 'algo', 'como', 'esta',
+      'todo', 'mesa', 'plato', 'platos', 'caldo', 'caldos',
+    ]);
+    const palabrasSignificativas = palabrasPlato.filter((p) => p.length >= 4 && !stopWords.has(p));
+    const tokens = textoNorm.split(/\s+/).filter((t) => t.length >= 4 && !stopWords.has(t));
+
     for (const palabra of palabrasSignificativas) {
-      const tokens = textoNorm.split(/\s+/);
-      for (let i = 0; i < tokens.length; i++) {
-        if (
-          tokens[i].length >= 4 &&
-          this.levenshteinClose(tokens[i], palabra)
-        ) {
-          return { indice: textoNorm.indexOf(tokens[i]) };
+      for (const token of tokens) {
+        if (token === palabra) {
+          return { indice: textoNorm.indexOf(token) };
+        }
+        if (token.length >= 5 && palabra.length >= 5 && this.levenshteinClose(token, palabra)) {
+          return { indice: textoNorm.indexOf(token) };
         }
       }
     }
@@ -620,8 +734,23 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
     return notas.length > 0 ? notas.join(', ') : '';
   }
 
+  private obtenerHoraActualBolivia(): string {
+    try {
+      const fecha = new Date().toLocaleTimeString('es-BO', {
+        timeZone: 'America/La_Paz',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+      return fecha;
+    } catch {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+  }
+
   /**
-   * Obtiene la carta completa disponible de la BD considerando el horario de atención.
+   * Obtiene la carta completa de la BD indicando para cada producto si está dentro de su horario de atención.
    */
   private async obtenerCartaDisponible(): Promise<PlatoDisponible[]> {
     let ahoraMinutos = 0;
@@ -656,28 +785,33 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
       },
     });
 
-    const platosDisponibles = platos.filter((p) => {
-      if (!p.horaInicio) return true;
-      const [hI, mI] = p.horaInicio.split(':').map(Number);
-      const inicioMin = hI * 60 + mI;
-      const [hF, mF] = (p.horaFin || '23:59').split(':').map(Number);
-      const finMin = hF * 60 + mF;
-      return ahoraMinutos >= inicioMin && ahoraMinutos <= finMin;
-    });
+    return platos.map((p) => {
+      let enHorario = true;
+      if (p.horaInicio) {
+        const [hI, mI] = p.horaInicio.split(':').map(Number);
+        const inicioMin = hI * 60 + mI;
+        const [hF, mF] = (p.horaFin || '23:59').split(':').map(Number);
+        const finMin = hF * 60 + mF;
+        enHorario = ahoraMinutos >= inicioMin && ahoraMinutos <= finMin;
+      }
 
-    return platosDisponibles.map((p) => ({
-      id: p.id,
-      nombre: p.nombre,
-      precioVenta: Number(p.precioVenta),
-      categoriaId: p.categoriaId,
-      stockActual: p.stockActual,
-      controlarStock: p.controlarStock,
-      variantes: p.variantes.map((v) => ({
-        id: v.id,
-        nombre: v.nombre,
-        precio: Number(v.precio),
-      })),
-    }));
+      return {
+        id: p.id,
+        nombre: p.nombre,
+        precioVenta: Number(p.precioVenta),
+        categoriaId: p.categoriaId,
+        horaInicio: p.horaInicio,
+        horaFin: p.horaFin,
+        enHorario,
+        stockActual: p.stockActual,
+        controlarStock: p.controlarStock,
+        variantes: p.variantes.map((v) => ({
+          id: v.id,
+          nombre: v.nombre,
+          precio: Number(v.precio),
+        })),
+      };
+    });
   }
 
   /**

@@ -1,4 +1,13 @@
-import { IsString, IsNotEmpty, IsArray, ValidateNested, IsInt, Min, IsOptional } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsArray,
+  ValidateNested,
+  IsInt,
+  IsNumber,
+  Min,
+  IsOptional,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 // ── Solicitud de interpretación por IA ──
@@ -8,6 +17,32 @@ export class MensajeHistorialDto {
 
   @IsString()
   texto: string;
+}
+
+export class ComandaPreviaItemDto {
+  @IsString()
+  @IsNotEmpty()
+  platoId: string;
+
+  @IsString()
+  @IsOptional()
+  varianteId?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  nombre: string;
+
+  @IsNumber()
+  @Min(1)
+  cantidad: number;
+
+  @IsNumber()
+  @Min(0)
+  precioUnitario: number;
+
+  @IsString()
+  @IsOptional()
+  notas?: string;
 }
 
 export class InterpretarPedidoIaDto {
@@ -20,12 +55,16 @@ export class InterpretarPedidoIaDto {
   mesaNumero: string;
 
   @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MensajeHistorialDto)
   @IsOptional()
   historial?: MensajeHistorialDto[];
 
   @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ComandaPreviaItemDto)
   @IsOptional()
-  comandaPrevia?: any[];
+  comandaPrevia?: ComandaPreviaItemDto[];
 }
 
 // ── Item interpretado por la IA (devuelto al cliente) ──

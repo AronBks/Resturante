@@ -63,6 +63,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
   inputTexto = signal<string>('');
   toastMensaje = signal<string>('');
   iaDesconectada = signal<boolean>(false);
+  modoLocalActivo = signal<boolean>(false);
   llamandoMesero = signal<boolean>(false);
   meseroLlamado = signal<boolean>(false);
 
@@ -130,7 +131,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
     for (const cat of categorias) {
       if (catId !== null && cat.id !== catId) continue;
       for (const plato of cat.platos) {
-        if (ocultarAgotados && this.isAgotado(plato)) continue;
+        if (ocultarAgotados && (this.isAgotado(plato) || this.isFueraDeHorario(plato))) continue;
         if (query) {
           const matchNombre = plato.nombre.toLowerCase().includes(query);
           const matchDesc = plato.descripcion?.toLowerCase().includes(query) || false;
@@ -420,19 +421,26 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
           // Sincronizar la comanda borrador con los ítems validados contra PostgreSQL
           if (Array.isArray(res?.comandaActualizada)) {
             const todosPlatos = this.cartaService.categorias().flatMap((c) => c.platos);
-            const itemsMapeados: ItemComanda[] = res.comandaActualizada.map((item) => {
-              const platoCatalogo = todosPlatos.find((p) => p.id === item.platoId);
-              return {
-                platoId: item.platoId,
-                varianteId: item.varianteId || undefined,
-                nombre: item.nombre,
-                cantidad: item.cantidad,
-                precioUnitario: Number(item.precioUnitario),
-                notas: item.notas || '',
-                imagenUrl: platoCatalogo?.imagenUrl,
-                variantesDisponibles: item.variantes || platoCatalogo?.variantes,
-              };
-            });
+            const itemsMapeados: ItemComanda[] = res.comandaActualizada
+              .filter((item) => item && item.platoId && item.nombre)
+              .map((item) => {
+                const platoCatalogo = todosPlatos.find((p) => p.id === item.platoId);
+                const cant = Number(item.cantidad);
+                const precio = Number(item.precioUnitario);
+                return {
+                  platoId: item.platoId,
+                  varianteId: item.varianteId || undefined,
+                  nombre: item.nombre,
+                  cantidad: Number.isFinite(cant) && cant > 0 ? Math.round(cant) : 1,
+                  precioUnitario:
+                    Number.isFinite(precio) && precio >= 0
+                      ? precio
+                      : Number(platoCatalogo?.precioVenta || 0),
+                  notas: item.notas || '',
+                  imagenUrl: platoCatalogo?.imagenUrl,
+                  variantesDisponibles: item.variantes || platoCatalogo?.variantes,
+                };
+              });
             this.comandaItems.set(itemsMapeados);
           }
 
@@ -442,6 +450,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
             detectarIntencionMarchado(respuestaLimpia);
 
           this.iaDesconectada.set(false);
+          this.modoLocalActivo.set(res?.motor === 'local');
 
           // Si se confirma y hay ítems nuevos en borrador, marchar directo a cocina
           // y mostrar un único mensaje claro con el resumen exacto de esta ronda
@@ -812,6 +821,14 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
   agregarDirectoAComanda(plato: PlatoPublico, event?: Event): void {
     if (event) event.stopPropagation();
 
+    if (this.isFueraDeHorario(plato)) {
+      this.toastMensaje.set(
+        `"${plato.nombre}" se sirve únicamente en su horario de ${this.getTextoHorarioPlato(plato)}.`,
+      );
+      setTimeout(() => this.toastMensaje.set(''), 3000);
+      return;
+    }
+
     if (plato.controlarStock && plato.stockActual !== null && plato.stockActual !== undefined) {
       if (plato.stockActual <= 0) {
         this.toastMensaje.set(`⚠️ El plato "${plato.nombre}" se encuentra agotado en cocina.`);
@@ -871,6 +888,26 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
       return plato.stockActual <= 0;
     }
     return false;
+  }
+
+  isFueraDeHorario(plato: PlatoPublico): boolean {
+    if (plato.enHorario === false) return true;
+    if (plato.disponibleAhora === false && !this.isAgotado(plato)) return true;
+    if (plato.horaInicio) {
+      const now = new Date();
+      const ahoraMin = now.getHours() * 60 + now.getMinutes();
+      const [hI, mI] = plato.horaInicio.split(':').map(Number);
+      const inicioMin = hI * 60 + mI;
+      const [hF, mF] = (plato.horaFin || '23:59').split(':').map(Number);
+      const finMin = hF * 60 + mF;
+      return !(ahoraMin >= inicioMin && ahoraMin <= finMin);
+    }
+    return false;
+  }
+
+  getTextoHorarioPlato(plato: PlatoPublico): string {
+    if (!plato.horaInicio) return 'Todo el día';
+    return `${plato.horaInicio} a ${plato.horaFin || '23:59'}`;
   }
 
   isPocasPorciones(plato: PlatoPublico): boolean {
@@ -1044,7 +1081,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
     const detalle = this.platoDetalleVista();
     if (!detalle) return;
     const { plato } = detalle;
-    if (this.isAgotado(plato)) return;
+    if (this.isAgotado(plato) || this.isFueraDeHorario(plato)) return;
 
     const cantAgregar = this.cantidadDetalle();
     const nota = this.notaDetalle().trim();

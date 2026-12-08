@@ -2962,6 +2962,69 @@
     color: #f87171;
     border: 1px solid rgba(239, 68, 68, 0.35);
   }
+
+  &--horario {
+    background: rgba(212, 175, 55, 0.14);
+    color: #f2cf66;
+    border: 1px solid rgba(212, 175, 55, 0.38);
+  }
+}
+
+.plato-card-compact--fuera-horario {
+  border-color: rgba(212, 175, 55, 0.16) !important;
+
+  .plato-thumb {
+    filter: saturate(0.65) brightness(0.8);
+  }
+
+  .plato-title,
+  .plato-price {
+    opacity: 0.85;
+  }
+}
+
+.thumb-horario-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 9, 5, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+
+  span {
+    font-size: 0.58rem;
+    font-weight: 800;
+    color: #f3d474;
+    letter-spacing: 0.6px;
+    background: rgba(34, 24, 12, 0.88);
+    padding: 3px 6px;
+    border-radius: 5px;
+    border: 1px solid rgba(212, 175, 55, 0.45);
+    text-align: center;
+  }
+}
+
+.btn-pedir-horario {
+  width: 100%;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(212, 175, 55, 0.1);
+  color: #e5c158;
+  border: 1px solid rgba(212, 175, 55, 0.34);
+  padding: 0 6px;
+  border-radius: 9px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+
+  lucide-icon {
+    display: flex;
+    flex-shrink: 0;
+  }
 }
 
 .plato-card-compact--agotado {

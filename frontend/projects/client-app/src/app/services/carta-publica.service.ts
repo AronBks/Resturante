@@ -25,6 +25,7 @@ export interface PlatoPublico {
   horaInicio?: string | null;
   horaFin?: string | null;
   disponibleAhora?: boolean;
+  enHorario?: boolean;
   stockActual?: number | null;
   controlarStock?: boolean;
   stockMinimo?: number;

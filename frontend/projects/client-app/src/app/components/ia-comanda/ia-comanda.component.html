@@ -281,16 +281,20 @@
       </div>
     }
 
-    @if (iaDesconectada()) {
+    @if (iaDesconectada() || modoLocalActivo()) {
       <div class="ia-offline-banner" id="ia-offline-fallback">
         <div class="ia-offline-header">
           <lucide-icon name="bell" [size]="16" class="offline-icon"></lucide-icon>
-          <span>Asistente IA sin conexión externa. Opciones disponibles:</span>
+          @if (iaDesconectada()) {
+            <span>Sin conexión con el servidor. Opciones disponibles:</span>
+          } @else {
+            <span>Modo Contingencia Local (sin Internet externo): puedes seguir pidiendo o elegir una opción:</span>
+          }
         </div>
         <div class="ia-offline-actions">
-          <button type="button" class="btn-offline-carta" (click)="irALaCarta()" id="btn-offline-carta">
+          <button type="button" class="btn-offline-carta" (click)="toggleDrawerCarta()" id="btn-offline-carta">
             <lucide-icon name="utensils" [size]="15"></lucide-icon>
-            <span>Ir a la Carta Digital</span>
+            <span>Ver Carta Digital</span>
           </button>
           <button
             type="button"
@@ -623,6 +627,7 @@
                         class="plato-card-compact animate-fade-in"
                         [class.has-in-comanda]="getCantidadTotalPlatoEnComanda(item.plato.id) > 0"
                         [class.plato-card-compact--agotado]="isAgotado(item.plato)"
+                        [class.plato-card-compact--fuera-horario]="!isAgotado(item.plato) && isFueraDeHorario(item.plato)"
                         (click)="abrirDetallePlato(item.plato, item.categoriaNombre, $event)"
                       >
                         <!-- Lado Izquierdo: Información, Porciones y Acción de Consulta -->
@@ -636,6 +641,11 @@
                               <span class="stock-pill stock-pill--agotado">
                                 <lucide-icon name="ban" [size]="10"></lucide-icon>
                                 <span>Agotado hoy</span>
+                              </span>
+                            } @else if (isFueraDeHorario(item.plato)) {
+                              <span class="stock-pill stock-pill--horario">
+                                <lucide-icon name="clock" [size]="10"></lucide-icon>
+                                <span>Horario: {{ getTextoHorarioPlato(item.plato) }}</span>
                               </span>
                             } @else if (isPocasPorciones(item.plato)) {
                               <span class="stock-pill stock-pill--ultimas">
@@ -715,6 +725,10 @@
                               <div class="thumb-agotado-overlay">
                                 <span>AGOTADO</span>
                               </div>
+                            } @else if (isFueraDeHorario(item.plato)) {
+                              <div class="thumb-horario-overlay">
+                                <span>FUERA DE HORARIO</span>
+                              </div>
                             } @else {
                               <span class="thumb-zoom-hint" title="Ver detalle y foto">
                                 <lucide-icon name="eye" [size]="11"></lucide-icon>
@@ -727,6 +741,16 @@
                             @if (isAgotado(item.plato)) {
                               <button type="button" class="btn-pedir-agotado" disabled>
                                 <span>Sin stock</span>
+                              </button>
+                            } @else if (isFueraDeHorario(item.plato)) {
+                              <button
+                                type="button"
+                                class="btn-pedir-horario"
+                                (click)="agregarDirectoAComanda(item.plato, $event)"
+                                [title]="'Disponible de ' + getTextoHorarioPlato(item.plato)"
+                              >
+                                <lucide-icon name="clock" [size]="12"></lucide-icon>
+                                <span>Ver horario</span>
                               </button>
                             } @else if (getCantidadEnComanda(item.plato) === 0) {
                               <button
@@ -836,6 +860,8 @@
             <span class="hero-cat-tag">{{ detalle.categoriaNombre }}</span>
             @if (isAgotado(detalle.plato)) {
               <span class="stock-pill stock-pill--agotado">Agotado en cocina</span>
+            } @else if (isFueraDeHorario(detalle.plato)) {
+              <span class="stock-pill stock-pill--horario">Atiende de {{ getTextoHorarioPlato(detalle.plato) }}</span>
             } @else if (isPocasPorciones(detalle.plato)) {
               <span class="stock-pill stock-pill--ultimas">Últimas {{ detalle.plato.stockActual }} porciones</span>
             } @else {
@@ -887,7 +913,7 @@
           }
 
           <!-- Notas Rápidas Opcionales (1 toque) -->
-          @if (!isAgotado(detalle.plato)) {
+          @if (!isAgotado(detalle.plato) && !isFueraDeHorario(detalle.plato)) {
             <div class="detalle-section-block">
               <span class="detalle-block-title">
                 {{ esCategoriaBebida(detalle.categoriaNombre, detalle.plato.nombre) ? 'Preferencias opcionales de servicio' : 'Preferencias opcionales para cocina' }}
@@ -930,6 +956,10 @@
           @if (isAgotado(detalle.plato)) {
             <button type="button" class="btn-detalle-cerrar-full" (click)="cerrarDetallePlato()">
               Volver a la Carta
+            </button>
+          } @else if (isFueraDeHorario(detalle.plato)) {
+            <button type="button" class="btn-detalle-cerrar-full" (click)="cerrarDetallePlato()">
+              Disponible de {{ getTextoHorarioPlato(detalle.plato) }} · Volver
             </button>
           } @else {
             <div class="detalle-qty-stepper">
