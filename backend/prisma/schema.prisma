@@ -165,6 +165,7 @@ model Pedido {
   detalles      DetallePedido[]
   transacciones Transaccion[]
   facturas      Factura[]
+  qrPago        QrPago?
 
   @@index([mesaId])
   @@index([meseroId])
@@ -172,6 +173,16 @@ model Pedido {
   @@index([canalOrigen])
   @@index([createdAt])
   @@map("pedidos")
+}
+
+model QrPago {
+  pedidoId String @id @map("pedido_id") @db.Uuid
+  pedido Pedido @relation(fields: [pedidoId], references: [id])
+  alias String @unique @db.VarChar(30)
+  datos Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("qr_pagos")
 }
 
 enum EstadoItemPedido {

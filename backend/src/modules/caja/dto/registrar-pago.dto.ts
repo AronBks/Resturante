@@ -29,6 +29,10 @@ export class RegistrarPagoDto {
 
   @IsString()
   @IsOptional()
+  aliasQr?: string;
+
+  @IsString()
+  @IsOptional()
   nit?: string;
 
   @IsString()

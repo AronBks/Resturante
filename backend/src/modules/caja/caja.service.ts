@@ -17,6 +17,7 @@ import {
 import { CartaGateway } from '../carta/carta.gateway';
 import { PedidosService } from '../pedidos/pedidos.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
+import { SipQrService } from './sip-qr.service';
 
 @Injectable()
 export class CajaService {
@@ -28,6 +29,7 @@ export class CajaService {
     private readonly cartaGateway: CartaGateway,
     private readonly pedidosService: PedidosService,
     private readonly auditoriaService: AuditoriaService,
+    private readonly sipQrService: SipQrService,
   ) {}
 
   /**
@@ -44,6 +46,8 @@ export class CajaService {
     const { pedidoId, metodoPago, montoRecibido, nit, razonSocial } = dto;
 
     const result = await this.prisma.$transaction(async (tx) => {
+      // Evita registrar dos cobros simultáneos para el mismo pedido.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${pedidoId}))`;
       // ── 1. Buscar y validar pedido ──
       const pedido = await tx.pedido.findUnique({
         where: { id: pedidoId },
@@ -58,6 +62,18 @@ export class CajaService {
 
       if (!pedido) {
         throw new NotFoundException(`Pedido con ID ${pedidoId} no encontrado`);
+      }
+
+      const cobroExistente = await tx.transaccion.findFirst({ where: { pedidoId } });
+      if (cobroExistente) {
+        throw new BadRequestException('Este pedido ya tiene un pago registrado.');
+      }
+      if (metodoPago === 'EFECTIVO' && montoRecibido < Number(pedido.total)) {
+        throw new BadRequestException('El monto recibido es insuficiente.');
+      }
+      if (metodoPago === 'QR') {
+        if (!dto.aliasQr) throw new BadRequestException('Falta el identificador del QR.');
+        await this.sipQrService.verificarPagoMesa(pedido.id, pedido.mesa.numero, Number(pedido.total), dto.aliasQr);
       }
 
       const estadosCobrable: EstadoPedido[] = [
@@ -186,7 +202,10 @@ export class CajaService {
         nit: transaccion.nit,
         razonSocial: transaccion.razonSocial,
       };
-    });
+    }, { timeout: 30000 });
+
+    // Liberar el QR activo de la mesa para que el próximo comensal genere uno nuevo
+    this.sipQrService.limpiarQrMesa(result.mesa.numero);
 
     // ── Registrar en Auditoría Inmutable ──
     await this.auditoriaService.registrarEvento({

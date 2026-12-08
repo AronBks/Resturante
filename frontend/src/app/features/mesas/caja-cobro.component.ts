@@ -7,6 +7,7 @@ import {
   signal,
   computed,
   ViewEncapsulation,
+  OnDestroy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -32,7 +33,7 @@ import { LucideAngularModule } from 'lucide-angular';
   styleUrls: ['./caja-cobro.component.scss'],
   encapsulation: ViewEncapsulation.None,
 })
-export class CajaCobroComponent {
+export class CajaCobroComponent implements OnDestroy {
   private http = inject(HttpClient);
   private readonly baseUrl = 'http://localhost:3000/api';
 
@@ -43,10 +44,15 @@ export class CajaCobroComponent {
   
   pedidoSignal = signal<PedidoParaCobro | null>(null);
   @Input() set pedido(val: PedidoParaCobro | null) {
+    this.detenerPollingQrSip();
     this.pedidoSignal.set(val);
+    this.qrSipData.set(null);
+    this.errorQrSip.set('');
+    this.estadoQrSip.set('PENDIENTE');
     if (val) {
       if (val.metodoPagoPreferido?.toUpperCase() === 'QR') {
         this.metodoPago.set('QR');
+        this.generarQrSip();
       } else {
         this.metodoPago.set('EFECTIVO');
       }
@@ -71,6 +77,25 @@ export class CajaCobroComponent {
   isProcessing = signal(false);
   errorMsg = signal('');
 
+  // ── Pasarela SIP / Banco BISA (QR Simple) ──
+  qrSipData = signal<{
+    alias: string;
+    idQr: string;
+    imagenQr: string;
+    fechaVencimiento: string;
+    bancoDestino: string;
+    titular: string;
+    monto: number;
+    estado: string;
+    pagado?: boolean;
+    nombreCliente?: string | null;
+    numeroOrdenOriginante?: string | null;
+  } | null>(null);
+  cargandoQrSip = signal(false);
+  errorQrSip = signal('');
+  verificandoQrSip = signal(false);
+  estadoQrSip = signal<string>('PENDIENTE');
+
   // ── Computed Signals ──
   totalConDescuento = computed(() => {
     return this.pedidoSignal()?.subtotal ?? 0;
@@ -87,10 +112,141 @@ export class CajaCobroComponent {
   });
 
 
+  private qrPollingIntervalId: ReturnType<typeof setInterval> | null = null;
+
+  ngOnDestroy() {
+    this.detenerPollingQrSip();
+  }
+
+  private detenerPollingQrSip() {
+    if (this.qrPollingIntervalId) {
+      clearInterval(this.qrPollingIntervalId);
+      this.qrPollingIntervalId = null;
+    }
+  }
+
+  private iniciarPollingQrSip() {
+    this.detenerPollingQrSip();
+    this.qrPollingIntervalId = setInterval(() => {
+      if (
+        !this.isOpen ||
+        !this.pedidoSignal() ||
+        this.metodoPago() !== 'QR' ||
+        this.estadoQrSip() !== 'PENDIENTE' ||
+        !this.qrSipData()?.alias
+      ) {
+        this.detenerPollingQrSip();
+        return;
+      }
+      if (!this.verificandoQrSip() && !this.isProcessing()) {
+        this.verificarEstadoQrSip(true);
+      }
+    }, 5000);
+  }
+
   // ── Acciones ──
   seleccionarMetodo(metodo: 'EFECTIVO' | 'QR') {
     this.metodoPago.set(metodo);
     this.errorMsg.set('');
+    if (metodo === 'QR') {
+      if (!this.qrSipData() && !this.cargandoQrSip()) {
+        this.generarQrSip();
+      } else if (this.estadoQrSip() === 'PENDIENTE') {
+        this.iniciarPollingQrSip();
+      }
+    } else {
+      this.detenerPollingQrSip();
+    }
+  }
+
+  generarQrSip() {
+    const p = this.pedidoSignal();
+    const monto = Number((p?.subtotal ?? 0).toFixed(2));
+    if (monto <= 0) {
+      this.errorQrSip.set('El monto debe ser mayor a Bs. 0.00.');
+      return;
+    }
+
+    this.detenerPollingQrSip();
+    this.cargandoQrSip.set(true);
+    this.errorQrSip.set('');
+    this.estadoQrSip.set('PENDIENTE');
+
+    this.http
+      .post<any>(`${this.baseUrl}/caja/qr/generar`, {
+        monto,
+        mesaNumero: p?.mesaNumero || 'CAJA',
+        glosa: `Mesa ${p?.mesaNumero || ''} Tukuypaj`.trim(),
+      })
+      .subscribe({
+        next: (res) => {
+          const data = res?.data ?? res;
+          const estado = (data?.estado || 'PENDIENTE').toUpperCase();
+          this.qrSipData.set(data);
+          this.estadoQrSip.set(estado);
+          this.cargandoQrSip.set(false);
+          if (data?.pagado || estado === 'PAGADO') {
+            this.detenerPollingQrSip();
+          } else if (estado === 'PENDIENTE') {
+            this.iniciarPollingQrSip();
+          }
+        },
+        error: (err) => {
+          this.cargandoQrSip.set(false);
+          const msg =
+            err?.error?.message ||
+            'No se pudo generar el QR oficial con Banco BISA / SIP.';
+          this.errorQrSip.set(Array.isArray(msg) ? msg.join(', ') : msg);
+        },
+      });
+  }
+
+  verificarEstadoQrSip(silencioso = false) {
+    const alias = this.qrSipData()?.alias;
+    if (!alias) return;
+
+    if (!silencioso) {
+      this.verificandoQrSip.set(true);
+      this.errorQrSip.set('');
+    }
+
+    this.http
+      .get<any>(`${this.baseUrl}/caja/qr/estado/${encodeURIComponent(alias)}`)
+      .subscribe({
+        next: (res) => {
+          const data = res?.data ?? res;
+          const estado = (data?.estadoActual || 'PENDIENTE').toUpperCase();
+          this.estadoQrSip.set(estado);
+          const actual = this.qrSipData();
+          if (actual) {
+            this.qrSipData.set({
+              ...actual,
+              estado,
+              pagado: Boolean(data?.pagado || estado === 'PAGADO'),
+              nombreCliente: data?.nombreCliente ?? actual.nombreCliente,
+              numeroOrdenOriginante:
+                data?.numeroOrdenOriginante ?? actual.numeroOrdenOriginante,
+            });
+          }
+          this.verificandoQrSip.set(false);
+          if (data?.pagado || estado === 'PAGADO') {
+            this.detenerPollingQrSip();
+            if (!this.isProcessing()) {
+              this.confirmarPago();
+            }
+          } else if (estado !== 'PENDIENTE') {
+            this.detenerPollingQrSip();
+          }
+        },
+        error: (err) => {
+          this.verificandoQrSip.set(false);
+          if (!silencioso) {
+            const msg =
+              err?.error?.message || 'No se pudo consultar el estado en SIP.';
+            this.errorQrSip.set(Array.isArray(msg) ? msg.join(', ') : msg);
+          }
+        },
+      });
   }
 
   onMontoInput(value: string) {
@@ -112,6 +268,7 @@ export class CajaCobroComponent {
     const payload = {
       pedidoId: this.pedido.pedidoId,
       metodoPago: this.metodoPago(),
+      aliasQr: this.metodoPago() === 'QR' ? this.qrSipData()?.alias : undefined,
       montoRecibido: this.metodoPago() === 'EFECTIVO'
         ? this.montoRecibido()
         : this.totalConDescuento(),
@@ -141,6 +298,7 @@ export class CajaCobroComponent {
   }
 
   private resetState() {
+    this.detenerPollingQrSip();
     this.metodoPago.set('EFECTIVO');
     this.montoRecibido.set(0);
     this.errorMsg.set('');

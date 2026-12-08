@@ -130,20 +130,59 @@
         </div>
       </div>
 
-      <!-- Conditional: QR Payment View -->
+      <!-- Conditional: QR Payment View (Banco BISA / SIP) -->
       <div class="qr-section" *ngIf="metodoPago() === 'QR'">
-        <div class="qr-banco-card">
+        <div class="qr-banco-card" *ngIf="cargandoQrSip()">
+          <div class="qr-info">
+            <p><strong>Generando QR Simple en Banco BISA / SIP...</strong></p>
+            <p class="qr-amount">Monto: <strong>Bs. {{ totalConDescuento().toFixed(2) }}</strong></p>
+          </div>
+        </div>
+
+        <div class="qr-banco-card" *ngIf="!cargandoQrSip() && errorQrSip()">
+          <div class="qr-info">
+            <p><strong>Banco BISA — SIP</strong></p>
+            <p style="color: #dc2626; font-size: 0.85rem;">{{ errorQrSip() }}</p>
+            <button type="button" class="caja-cancel-btn" style="margin-top: 8px;" (click)="generarQrSip()">
+              Reintentar generar QR
+            </button>
+          </div>
+        </div>
+
+        <div class="qr-banco-card" *ngIf="!cargandoQrSip() && qrSipData() as qr">
           <img
-            [src]="'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' + encodeURIComponent('Banco BNB|Cta Ahorro: 2500-1234567|Peña Restaurant Tukuypaj|NIT: 12345678')"
-            alt="QR Cuenta Bancaria"
+            *ngIf="qr.imagenQr"
+            [src]="qr.imagenQr"
+            alt="QR Simple Banco BISA"
             width="180"
             height="180"
           />
           <div class="qr-info">
-            <p><strong>Banco BNB</strong></p>
-            <p>Cta. Ahorro: 2500-1234567</p>
-            <p>Titular: Peña Tukuypaj</p>
-            <p class="qr-amount">Monto: <strong>Bs. {{ totalConDescuento().toFixed(2) }}</strong></p>
+            <p><strong>{{ qr.bancoDestino || 'BANCO BISA S.A.' }} (SIP)</strong></p>
+            <p *ngIf="qr.titular">Titular: {{ qr.titular }}</p>
+            <p>Alias: {{ qr.alias }}</p>
+            <p>
+              Estado:
+              <strong [style.color]="estadoQrSip() === 'PAGADO' ? '#22c55e' : '#eab308'">
+                {{ estadoQrSip() === 'PAGADO' ? 'PAGADO — Verificado por Banco' : estadoQrSip() }}
+              </strong>
+            </p>
+            <p *ngIf="qr.nombreCliente" style="font-size: 0.85rem; color: #a7f3d0;">
+              Pagado por: {{ qr.nombreCliente }}
+            </p>
+            <p *ngIf="qr.numeroOrdenOriginante" style="font-size: 0.8rem; opacity: 0.85;">
+              Nro. Orden: {{ qr.numeroOrdenOriginante }}
+            </p>
+            <p class="qr-amount">Monto: <strong>Bs. {{ qr.monto.toFixed(2) }}</strong></p>
+            <button
+              *ngIf="estadoQrSip() !== 'PAGADO'"
+              type="button"
+              style="margin-top: 10px; padding: 8px 14px; border-radius: 8px; border: 1px solid #d4af37; background: rgba(212, 175, 55, 0.14); color: #f5e6b3; font-weight: 600; cursor: pointer;"
+              [disabled]="verificandoQrSip()"
+              (click)="verificarEstadoQrSip()"
+            >
+              {{ verificandoQrSip() ? 'Consultando SIP...' : 'Verificar Pago en Banco' }}
+            </button>
           </div>
         </div>
       </div>
@@ -157,7 +196,7 @@
     </button>
     <button
       class="caja-confirm-btn"
-      [disabled]="isProcessing() || (metodoPago() === 'EFECTIVO' && !esMontoSuficiente())"
+      [disabled]="isProcessing() || (metodoPago() === 'EFECTIVO' && !esMontoSuficiente()) || (metodoPago() === 'QR' && estadoQrSip() !== 'PAGADO')"
       (click)="confirmarPago()"
     >
       <span *ngIf="!isProcessing()" class="btn-content-flex">

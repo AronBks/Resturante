@@ -272,32 +272,65 @@
         </section>
       }
 
-      <!-- ── CASO B: SI ELIGE PAGO QR (CÓDIGO QR REAL DINÁMICO) ── -->
+      <!-- ── CASO B: SI ELIGE PAGO QR (PASARELA OFICIAL BANCO BISA / SIP) ── -->
       @if (metodoPago() === 'qr') {
         <section class="qr-display-card animate-in">
           <div class="qr-title-box">
             <lucide-icon name="smartphone" [size]="18" class="text-gold"></lucide-icon>
-            <h4>Código QR Simple Oficial</h4>
+            <h4>Código QR Simple Oficial — Banco BISA</h4>
           </div>
-          <p class="qr-subtitle">Válido para cualquier entidad bancaria en Bolivia</p>
+          <p class="qr-subtitle">Válido para cualquier entidad bancaria en Bolivia (SIP)</p>
 
-          <div class="qr-image-wrapper">
-            <img [src]="qrCodeUrl()" alt="Código QR de Pago Tukuypaj" class="qr-code-img" />
-          </div>
+          @if (cargandoQrSip()) {
+            <div class="qr-image-wrapper" style="min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;">
+              <span class="loader-spinner"></span>
+              <span style="font-size: 0.85rem; opacity: 0.85;">Generando QR oficial con Banco BISA...</span>
+            </div>
+          } @else if (errorQrSip()) {
+            <div class="error-banner" style="margin: 12px 0;">
+              <lucide-icon name="alert-circle" [size]="16"></lucide-icon>
+              <span>{{ errorQrSip() }}</span>
+            </div>
+            <button type="button" class="confirm-pago-btn" style="margin-top: 8px;" (click)="generarQrSip()">
+              <span>REINTENTAR GENERACIÓN DE QR</span>
+            </button>
+          } @else if (qrSipData()) {
+            <div class="qr-image-wrapper" *ngIf="qrSipData()!.imagenQr">
+              <img [src]="qrSipData()!.imagenQr" alt="Código QR Simple Banco BISA" class="qr-code-img" />
+            </div>
 
-          <div class="qr-meta-box">
-            <div class="meta-line">
-              <span>Monto a Transferir:</span>
-              <strong class="text-gold">Bs. {{ totalConPropina() | number:'1.2-2' }}</strong>
+            <div class="qr-meta-box">
+              <div class="meta-line">
+                <span>Monto a Transferir:</span>
+                <strong class="text-gold">Bs. {{ qrSipData()!.monto | number:'1.2-2' }}</strong>
+              </div>
+              <div class="meta-line">
+                <span>Titular / Banco:</span>
+                <span>{{ qrSipData()!.titular }} • {{ qrSipData()!.bancoDestino }}</span>
+              </div>
+              <div class="meta-line">
+                <span>Referencia / Alias:</span>
+                <span>{{ qrSipData()!.alias }}</span>
+              </div>
+              <div class="meta-line">
+                <span>Estado Bancario:</span>
+                <strong [class.text-gold]="estadoQrSip() === 'PENDIENTE'">{{ estadoQrSip() }}</strong>
+              </div>
             </div>
-            <div class="meta-line">
-              <span>Mesa / Referencia:</span>
-              <span>Mesa {{ mesaNumero() }} • Peña Tukuypaj</span>
-            </div>
-          </div>
+
+            <button
+              type="button"
+              class="confirm-pago-btn"
+              style="margin-top: 10px; opacity: 0.92;"
+              [disabled]="verificandoQrSip()"
+              (click)="verificarEstadoQrSip()"
+            >
+              <span>{{ verificandoQrSip() ? 'CONSULTANDO BANCO...' : 'VERIFICAR ESTADO DEL PAGO EN BANCO' }}</span>
+            </button>
+          }
 
           <p class="qr-bank-note">
-            Abre tu aplicación bancaria móvil (Banco Unión, BCP, BNB, Banco Sol, FIE, etc.) y escanea el código. Tu cobro será validado por caja.
+            Abre tu aplicación bancaria móvil (Banco BISA, Banco Unión, BCP, BNB, Banco Sol, FIE, etc.) y escanea el código. Tu cobro será validado automáticamente por SIP y caja.
           </p>
         </section>
       }

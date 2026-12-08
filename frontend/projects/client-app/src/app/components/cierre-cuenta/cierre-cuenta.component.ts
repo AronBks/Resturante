@@ -181,13 +181,21 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
     return Math.max(0, Math.round((pagaCon - tot) * 100) / 100);
   });
 
-  // URL del QR Dinámico oficial
-  qrCodeUrl = computed(() => {
-    const totalStr = this.totalConPropina().toFixed(2);
-    const mesa = this.mesaNumero();
-    const data = `TUKUYPAJ|MESA=${mesa}|TOTAL_BOB=${totalStr}|TIMESTAMP=${Date.now()}`;
-    return `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=12&data=${encodeURIComponent(data)}`;
-  });
+  // ── Estado de Pasarela SIP / Banco BISA (QR Simple Oficial) ──
+  qrSipData = signal<{
+    alias: string;
+    idQr: string;
+    imagenQr: string;
+    fechaVencimiento: string;
+    bancoDestino: string;
+    titular: string;
+    monto: number;
+    estado: string;
+  } | null>(null);
+  cargandoQrSip = signal(false);
+  errorQrSip = signal<string | null>(null);
+  verificandoQrSip = signal(false);
+  estadoQrSip = signal<string>('PENDIENTE');
 
   ngOnInit() {
     // 1. Resolver parámetro de Mesa
@@ -305,7 +313,35 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.subs.unsubscribe();
     this.detenerPolling();
+    this.detenerPollingQrSip();
     this.detenerAutoCierre();
+  }
+
+  private qrPollingIntervalId: ReturnType<typeof setInterval> | null = null;
+
+  private detenerPollingQrSip(): void {
+    if (this.qrPollingIntervalId) {
+      clearInterval(this.qrPollingIntervalId);
+      this.qrPollingIntervalId = null;
+    }
+  }
+
+  private iniciarPollingQrSip(): void {
+    this.detenerPollingQrSip();
+    this.qrPollingIntervalId = setInterval(() => {
+      if (
+        this.metodoPago() !== 'qr' ||
+        this.pantallaActual() !== 'cuenta-entregada' ||
+        this.estadoQrSip() !== 'PENDIENTE' ||
+        !this.qrSipData()?.alias
+      ) {
+        this.detenerPollingQrSip();
+        return;
+      }
+      if (!this.verificandoQrSip()) {
+        this.verificarEstadoQrSip(true);
+      }
+    }, 5000);
   }
 
   /**
@@ -385,6 +421,92 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
   seleccionarMetodo(metodo: MetodoPago): void {
     this.metodoPago.set(metodo);
     this.errorPago.set(null);
+    if (metodo === 'qr') {
+      const actual = this.qrSipData();
+      const total = Number(this.totalConPropina().toFixed(2));
+      if (!actual || actual.monto !== total) {
+        this.generarQrSip();
+      } else if (this.estadoQrSip() === 'PENDIENTE') {
+        this.iniciarPollingQrSip();
+      }
+    } else {
+      this.detenerPollingQrSip();
+    }
+  }
+
+  generarQrSip(): void {
+    const monto = Number(this.totalConPropina().toFixed(2));
+    if (monto <= 0) {
+      this.errorQrSip.set('El monto de la cuenta debe ser mayor a Bs. 0.00.');
+      return;
+    }
+
+    this.detenerPollingQrSip();
+    this.cargandoQrSip.set(true);
+    this.errorQrSip.set(null);
+    this.estadoQrSip.set('PENDIENTE');
+
+    this.http
+      .post<any>(`${this.baseUrl}/caja/qr/generar`, {
+        monto,
+        mesaNumero: this.mesaNumero(),
+        glosa: `Mesa ${this.mesaNumero()} Tukuypaj`,
+      })
+      .subscribe({
+        next: (res) => {
+          const data = res?.data ?? res;
+          const estado = (data?.estado || 'PENDIENTE').toUpperCase();
+          this.qrSipData.set(data);
+          this.estadoQrSip.set(estado);
+          this.cargandoQrSip.set(false);
+          if (data?.pagado || estado === 'PAGADO') {
+            this.detenerPollingQrSip();
+            this.confirmarPago();
+          } else if (estado === 'PENDIENTE') {
+            this.iniciarPollingQrSip();
+          }
+        },
+        error: (err) => {
+          this.cargandoQrSip.set(false);
+          const msg =
+            err?.error?.message ||
+            'No se pudo generar el QR oficial en Banco BISA / SIP.';
+          this.errorQrSip.set(Array.isArray(msg) ? msg.join(', ') : msg);
+        },
+      });
+  }
+
+  verificarEstadoQrSip(silencioso = false): void {
+    const alias = this.qrSipData()?.alias;
+    if (!alias) return;
+
+    if (!silencioso) {
+      this.verificandoQrSip.set(true);
+      this.errorQrSip.set(null);
+    }
+
+    this.http.get<any>(`${this.baseUrl}/caja/qr/estado/${encodeURIComponent(alias)}`).subscribe({
+      next: (res) => {
+        const data = res?.data ?? res;
+        const estado = (data?.estadoActual || 'PENDIENTE').toUpperCase();
+        this.estadoQrSip.set(estado);
+        this.verificandoQrSip.set(false);
+        if (data?.pagado || estado === 'PAGADO') {
+          this.detenerPollingQrSip();
+          this.confirmarPago();
+        } else if (estado !== 'PENDIENTE') {
+          this.detenerPollingQrSip();
+        }
+      },
+      error: (err) => {
+        this.verificandoQrSip.set(false);
+        if (!silencioso) {
+          const msg =
+            err?.error?.message || 'No se pudo consultar el estado del pago en el banco.';
+          this.errorQrSip.set(Array.isArray(msg) ? msg.join(', ') : msg);
+        }
+      },
+    });
   }
 
   // ── Selección de Billete con el que paga ──

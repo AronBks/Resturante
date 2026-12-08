@@ -936,3 +936,11 @@ GEMINI_API_KEY=tu_api_key_de_google_gemini_aqui
 
 Este software es un proyecto privado y confidencial desarrollado a medida para **Peña Restaurant Tukuypaj** © 2026.  
 Todos los derechos reservados.
+# Pagos QR SIP: preparación y operación
+
+- Configure las variables `SIP_*` documentadas en `.env.example` con las credenciales correspondientes al entorno elegido. No incluya credenciales en el repositorio.
+- Aplique las migraciones con `npm run prisma:migrate:prod --workspace=backend` y genere el cliente Prisma con `npm run db:generate` antes de iniciar el backend.
+- El QR se vincula al pedido en PostgreSQL. Caja solo registra el cobro QR después de comprobar con SIP el alias, el importe, la moneda y el estado pagado. Una consulta fallida no autoriza el cobro ni genera otro QR.
+- Si una solicitud de generación quedó sin respuesta, la reserva se conserva para evitar generar otro QR. Concíliela manualmente con SIP antes de intentar otra operación; no se debe cobrar una segunda vez.
+- El callback requiere `SIP_CALLBACK_USER` y `SIP_CALLBACK_PASS`; sin ambos valores se rechaza. La consulta directa a SIP sigue disponible. La URL pública del callback y el mecanismo de autenticación deben acordarse con el proveedor.
+- Los QR emitidos antes de que existiera el registro persistente deben conciliarse manualmente con el banco y el pedido correspondiente. No reutilice un comprobante de otro pedido.
