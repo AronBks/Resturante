@@ -1,0 +1,48 @@
+.preparacion-backdrop.modal-backdrop-custom { padding: 18px; background: rgba(7, 5, 3, .76); }
+.preparacion-backdrop .preparacion-dialog.modal-card-custom { width: min(100%, 760px); max-width: 760px; max-height: min(88dvh, 850px); background: #1b1612; border: 1px solid #654c31; border-radius: 16px; box-shadow: 0 24px 70px rgba(0,0,0,.55); }
+.preparacion-backdrop .preparacion-dialog .modal-header-custom { padding: 22px 24px 18px; align-items: flex-start; gap: 14px; border-bottom: 1px solid #3b3025; }
+.preparacion-backdrop .preparacion-dialog .modal-title-wrap { align-items: flex-start; gap: 13px; }
+.preparacion-header-icon { display: grid; place-items: center; flex: 0 0 42px; width: 42px; height: 42px; color: #e0b671; background: #34271a; border: 1px solid #6c4c2c; border-radius: 11px; }
+.preparacion-eyebrow { display: block; margin-bottom: 4px; color: #c89e6a; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.preparacion-backdrop .preparacion-dialog .modal-header-custom .modal-title { font-size: 1.35rem; line-height: 1.2; color: #f6ecdf; }
+.preparacion-backdrop .preparacion-dialog .modal-header-custom .modal-sub { margin-top: 5px; color: #b7aa9b; font-size: .8rem; line-height: 1.4; }
+.preparacion-backdrop .preparacion-dialog .btn-close-custom { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid #4e4033; border-radius: 50%; color: #ddcfbd; }
+.preparacion-backdrop .preparacion-dialog .modal-body-custom { flex: 1; min-height: 0; padding: 18px 24px 22px; gap: 0; }
+.preparacion-search { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 13px; color: #b7a18a; background: #110e0b; border: 1px solid #4a3a2c; border-radius: 9px; }
+.preparacion-search:focus-within { border-color: #d5aa70; box-shadow: 0 0 0 3px rgba(213,170,112,.1); }
+.preparacion-search input { min-width: 0; width: 100%; height: 44px; color: #f4eadf; background: transparent; border: 0; outline: 0; font-size: .85rem; }
+.preparacion-search input::placeholder { color: #938677; }
+.preparacion-list-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 19px 0 4px; }
+.preparacion-list-heading div { display: flex; align-items: baseline; gap: 9px; }.preparacion-list-heading strong { color: #f2e7d8; font-size: .9rem; }.preparacion-list-heading span { color: #a99a89; font-size: .72rem; }.preparacion-list-heading > span { color: #dcb77f; font-weight: 700; }
+.preparacion-hint { color: #a59686; font-size: .74rem; line-height: 1.4; margin: 0 0 14px; }
+.preparacion-backdrop .preparacion-dialog .apertura-items-list { gap: 8px; }
+.preparacion-backdrop .preparacion-dialog .modal-body-custom .apertura-row { display: grid; grid-template-columns: minmax(0, 1fr) 145px 100px; align-items: center; gap: 14px; padding: 12px 14px; background: #241d17; border: 1px solid #403328; border-radius: 10px; }
+.preparacion-backdrop .preparacion-dialog .modal-body-custom .apertura-row--changed { border-color: #ad824e; background: #2d2419; }
+.preparacion-backdrop .preparacion-dialog .apertura-row .apertura-info { min-width: 0; gap: 3px; }
+.preparacion-backdrop .preparacion-dialog .apertura-row .apertura-cat { color: #cfa56e; font-size: .62rem; letter-spacing: .07em; }
+.preparacion-backdrop .preparacion-dialog .apertura-row .apertura-name { color: #f2e7db; font-size: .88rem; line-height: 1.3; overflow-wrap: anywhere; }
+.apertura-current { color: #a99b8c; font-size: .7rem; line-height: 1.3; }
+.preparacion-backdrop .preparacion-dialog .modal-body-custom .apertura-qty-input-wrap, .preparacion-backdrop .preparacion-dialog .modal-body-custom .apertura-min-wrap { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
+.preparacion-backdrop .preparacion-dialog .apertura-row label { color: #c5b7a7; font-size: .68rem; font-weight: 600; }
+.preparacion-stepper { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; min-height: 42px; overflow: hidden; border: 1px solid #5c4937; border-radius: 8px; background: #110e0b; }
+.preparacion-stepper button { border: 0; background: #30251b; color: #eac692; font-size: 1.2rem; font-weight: 600; cursor: pointer; }.preparacion-stepper button:disabled { opacity: .35; cursor: default; }
+.preparacion-backdrop .preparacion-dialog .modal-body-custom .apertura-row .apertura-input { width: 100%; min-width: 0; padding: 4px; border: 0; border-radius: 0; background: #110e0b; font-size: .9rem; }
+.preparacion-backdrop .preparacion-dialog .modal-body-custom .apertura-row .apertura-input-min { width: 100%; height: 42px; padding: 5px 8px; border-color: #5c4937; font-size: .85rem; }
+.preparacion-backdrop input:focus-visible, .preparacion-backdrop button:focus-visible { outline: 2px solid #e1b776; outline-offset: 2px; }
+.preparacion-empty { padding: 28px 12px; border: 1px dashed #514130; border-radius: 9px; text-align: center; color: #ae9e8c; font-size: .8rem; }
+.preparacion-error { margin-top: 12px; padding: 12px 14px; border: 1px solid #8a4e41; border-radius: 8px; color: #ffd1c5; background: #39231e; font-size: .8rem; line-height: 1.4; }
+.preparacion-backdrop .preparacion-dialog .modal-footer-custom { padding: 14px 24px; gap: 10px; border-top: 1px solid #403326; background: #18120e; }
+.preparacion-footer-count { margin-right: auto; color: #aa9b8c; font-size: .73rem; }.preparacion-backdrop .modal-footer-custom button { min-height: 44px; justify-content: center; }.preparacion-backdrop button:disabled { opacity: .48; cursor: not-allowed; }
+@media (max-width: 600px) {
+  .preparacion-backdrop.modal-backdrop-custom { padding: 8px; align-items: end; }
+  .preparacion-backdrop .preparacion-dialog.modal-card-custom { max-height: min(94dvh, 850px); border-radius: 15px 15px 10px 10px; }
+  .preparacion-backdrop .preparacion-dialog .modal-header-custom { padding: 16px 16px 14px; }
+  .preparacion-header-icon { width: 36px; height: 36px; flex-basis: 36px; }
+  .preparacion-backdrop .preparacion-dialog .modal-header-custom .modal-title { font-size: 1.18rem; }
+  .preparacion-backdrop .preparacion-dialog .modal-body-custom { padding: 14px 14px 18px; }
+  .preparacion-backdrop .preparacion-dialog .modal-body-custom .apertura-row { grid-template-columns: minmax(0, 1fr) 94px; gap: 10px; padding: 12px; }
+  .preparacion-backdrop .preparacion-dialog .apertura-info { grid-column: 1 / -1; }
+  .preparacion-backdrop .preparacion-dialog .modal-footer-custom { flex-wrap: wrap; padding: 11px 14px max(11px, env(safe-area-inset-bottom)); }
+  .preparacion-footer-count { flex: 0 0 100%; }
+  .preparacion-backdrop .modal-footer-custom button { flex: 1; padding-left: 8px; padding-right: 8px; font-size: .78rem; }
+}

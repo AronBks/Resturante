@@ -2,7 +2,7 @@ import { Component, OnInit, OnDestroy, inject, signal, computed } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { forkJoin, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { SocketService } from '../../core/services/socket.service';
 import { UploadLocalService } from '../../core/services/upload-local.service';
@@ -44,10 +44,76 @@ interface Categoria {
   standalone: true,
   imports: [CommonModule, FormsModule, LucideAngularModule],
   template: `
+    @if (isMesero()) {
+      <div class="waiter-menu">
+        <header class="waiter-menu__header">
+          <span class="waiter-menu__eyebrow">CARTA DEL RESTAURANTE</span>
+          <h1>La carta, a mano</h1>
+          <p>Consulta precios y disponibilidad antes de tomar un pedido.</p>
+          <div class="waiter-menu__summary" *ngIf="estadoCarta() === 'listo'">
+            <span><i></i> {{ platosDisponiblesMesero() }} disponibles</span>
+            <span>{{ totalPlatos() }} productos</span>
+            <button type="button" (click)="cargarCarta()" aria-label="Actualizar carta"><lucide-icon name="refresh-cw" [size]="15"></lucide-icon> Actualizar</button>
+          </div>
+        </header>
+        <div class="waiter-search">
+          <lucide-icon name="search" [size]="18"></lucide-icon>
+          <input type="search" aria-label="Buscar en la carta" placeholder="Buscar plato o bebida" [ngModel]="searchQuery()" (ngModelChange)="searchQuery.set($event)" />
+          @if (searchQuery()) { <button type="button" (click)="searchQuery.set('')" aria-label="Limpiar búsqueda">&times;</button> }
+        </div>
+        <div class="waiter-filters" aria-label="Categorías de la carta">
+          <button type="button" [class.active]="selectedCategoryId() === null" [attr.aria-pressed]="selectedCategoryId() === null" (click)="selectedCategoryId.set(null)">Todo</button>
+          @for (cat of categorias(); track cat.id) {
+            <button type="button" [class.active]="selectedCategoryId() === cat.id" [attr.aria-pressed]="selectedCategoryId() === cat.id" (click)="selectedCategoryId.set(cat.id)">{{ cat.nombre }}</button>
+          }
+        </div>
+        @if (estadoCarta() === 'error') {
+          <div class="waiter-empty" role="alert"><strong>No se pudo cargar la carta</strong><p>Comprueba la conexión y vuelve a intentarlo.</p><button type="button" (click)="cargarCarta()">Reintentar</button></div>
+        } @else if (estadoCarta() === 'cargando') {
+          <div class="waiter-empty" role="status"><strong>Cargando la carta...</strong><p>Consultando platos y disponibilidad.</p></div>
+        } @else {
+          @for (cat of filteredCategorias(); track cat.id) {
+            @if (cat.platos.length) {
+              <section class="waiter-category">
+                <div class="waiter-category__heading"><div><span>EN LA CARTA</span><h2>{{ cat.nombre }}</h2></div><small>{{ cat.platos.length }} {{ cat.platos.length === 1 ? 'producto' : 'productos' }}</small></div>
+                <div class="waiter-dishes">
+                  @for (plato of cat.platos; track plato.id) {
+                    <article class="waiter-dish" [class.waiter-dish--unavailable]="estadoPlatoMesero(plato) !== 'Disponible'">
+                      <img class="waiter-dish__image" [src]="getPlatoImageUrl(plato)" [alt]="plato.nombre" loading="lazy" (error)="handleImageError(plato)" />
+                      <div class="waiter-dish__content">
+                        <div class="waiter-dish__top"><span class="waiter-dish__status" [class.available]="estadoPlatoMesero(plato) === 'Disponible'"><i></i>{{ estadoPlatoMesero(plato) }}</span></div>
+                        <h3>{{ plato.nombre }}</h3>
+                        @if (plato.descripcion) { <p>{{ plato.descripcion }}</p> }
+                        <div class="waiter-dish__price">{{ plato.variantes?.length ? 'Desde ' : '' }}Bs. {{ getMinPrecio(plato) | number:'1.2-2' }}</div>
+                        @if (plato.variantes?.length) {
+                          <details class="waiter-variants"><summary>Ver porciones y precios</summary><div>@for (v of plato.variantes; track v.id) { <div class="waiter-variant"><span>{{ v.nombre }} <small *ngIf="!v.disponible">· No disponible</small></span><strong>Bs. {{ v.precio | number:'1.2-2' }}</strong></div> }</div></details>
+                        }
+                      </div>
+                    </article>
+                  }
+                </div>
+              </section>
+            }
+          } @empty {
+            <div class="waiter-empty"><strong>No encontramos productos</strong><p>Prueba con otra búsqueda o categoría.</p><button type="button" (click)="searchQuery.set(''); selectedCategoryId.set(null)">Ver toda la carta</button></div>
+          }
+          @if (filteredCategorias().length && totalFiltradoMesero() === 0) {
+            <div class="waiter-empty"><strong>Esta categoría no tiene productos</strong><p>Elige otra categoría para continuar.</p></div>
+          }
+        }
+      </div>
+    } @else {
     <div class="carta-container animate-in">
 
       <!-- Barra de Navegación de Modos de la Carta -->
-      <div class="main-view-nav-tabs">
+      <div class="carta-mobile-view-switch" *ngIf="!isDespacho() && currentView() !== 'create'">
+        <label for="carta-vista-movil">Vista de la carta</label>
+        <select id="carta-vista-movil" [ngModel]="currentView()" (ngModelChange)="currentView.set($event)">
+          <option value="list">Catálogo y precios</option>
+          <option value="stock">Disponibilidad de productos</option>
+        </select>
+      </div>
+      <div class="main-view-nav-tabs" *ngIf="!isDespacho() && currentView() !== 'create'">
         <button 
           type="button" 
           class="tab-nav-btn" 
@@ -55,7 +121,7 @@ interface Categoria {
           (click)="currentView.set('list')"
         >
           <lucide-icon name="book-open" class="icon-sm"></lucide-icon>
-          <span>Catálogo & Precios</span>
+          <span>Catálogo y precios</span>
           <span class="tab-count-pill">{{ totalPlatos() }} platos</span>
         </button>
 
@@ -66,9 +132,9 @@ interface Categoria {
           (click)="currentView.set('stock')"
         >
           <lucide-icon name="utensils" class="icon-sm"></lucide-icon>
-          <span>Platos del Día & Disponibilidad</span>
+          <span>Disponibilidad</span>
           @if (totalAgotados() > 0) {
-            <span class="tab-alert-pill pulse-slow">{{ totalAgotados() }} terminados</span>
+            <span class="tab-alert-pill pulse-slow">{{ totalAgotados() }} no disponibles</span>
           } @else if (totalStockBajo() > 0) {
             <span class="tab-warning-pill">{{ totalStockBajo() }} por agotarse</span>
           } @else {
@@ -78,7 +144,7 @@ interface Categoria {
       </div>
       
       <!-- VIEW MODE 1: MAIN MENU DASHBOARD GRID -->
-      @if (currentView() === 'list') {
+      @if (currentView() === 'list' && !isDespacho()) {
         <!-- Top Breadcrumb & Header Bar -->
         <div class="header-admin-bar">
           <div class="header-left">
@@ -89,7 +155,7 @@ interface Categoria {
             </div>
             <h1 class="font-playfair">Nuestra Carta Gastronómica</h1>
             <p class="subtitle">
-              Administra las categorías, precios, horarios y disponibilidad de los platos y bebidas de la carta en tiempo real.
+              Consulta y administra los platos, precios y disponibilidad de la carta.
             </p>
           </div>
 
@@ -130,6 +196,7 @@ interface Categoria {
             <lucide-icon name="search" [size]="15" class="search-icon"></lucide-icon>
             <input 
               type="text" 
+              aria-label="Buscar plato o bebida"
               [ngModel]="searchQuery()" 
               (ngModelChange)="searchQuery.set($event)"
               placeholder="Buscar plato o bebida..." 
@@ -177,7 +244,7 @@ interface Categoria {
 
                       <!-- Agotado Top Badge -->
                       @if (!isPlatoDisponible(plato)) {
-                        <div class="agotado-top-badge">Agotado</div>
+                        <div class="agotado-top-badge">{{ estadoPlatoMesero(plato) }}</div>
                       }
 
                       <!-- Photo, Edit & Delete Floating Buttons (Admin Only) -->
@@ -188,6 +255,7 @@ interface Categoria {
                             class="btn-pencil-edit"
                             (click)="triggerFileInput(plato.id, $event)"
                             title="Cambiar fotografía local"
+                            [attr.aria-label]="'Cambiar fotografía de ' + plato.nombre"
                             id="btn-img-plato-{{ plato.id }}"
                           >
                             <lucide-icon name="camera" class="icon-xs"></lucide-icon>
@@ -204,6 +272,7 @@ interface Categoria {
                             class="btn-pencil-edit" 
                             (click)="activarEdicionRapida(plato, $event)" 
                             title="Editar plato y precios"
+                            [attr.aria-label]="'Editar ' + plato.nombre"
                             id="btn-edit-plato-{{ plato.id }}"
                           >
                             <lucide-icon name="pencil" class="icon-xs"></lucide-icon>
@@ -213,6 +282,7 @@ interface Categoria {
                             class="btn-pencil-edit btn-trash-delete" 
                             (click)="confirmarEliminarPlato(plato, $event)" 
                             title="Retirar o eliminar plato"
+                            [attr.aria-label]="'Retirar ' + plato.nombre"
                             id="btn-del-plato-{{ plato.id }}"
                           >
                             <lucide-icon name="trash-2" class="icon-xs"></lucide-icon>
@@ -240,52 +310,6 @@ interface Categoria {
                       <!-- Description -->
                       <p class="dish-desc">{{ plato.descripcion || 'Especialidad tradicional de la casa.' }}</p>
 
-                      <!-- Inline Edit Form mode -->
-                      @if (editingPlatoId() === plato.id) {
-                        <div class="inline-edit-form animate-fade-in" (click)="$event.stopPropagation()">
-                          <div class="form-title">Editar Plato y Precios</div>
-
-                          <div class="inline-field-stack">
-                            <input
-                              type="text"
-                              [(ngModel)]="editingNombre"
-                              placeholder="Nombre del plato"
-                              class="inline-text-input"
-                            />
-                            <textarea
-                              [(ngModel)]="editingDescripcion"
-                              rows="2"
-                              placeholder="Descripción breve..."
-                              class="inline-textarea"
-                            ></textarea>
-                          </div>
-
-                          @if (plato.variantes && plato.variantes.length > 0) {
-                            @for (v of editingVariantes(); track v.id) {
-                              <div class="edit-row">
-                                <span class="edit-lbl">{{ v.nombre }}</span>
-                                <div class="edit-input-box">
-                                  <span class="curr">Bs.</span>
-                                  <input type="number" [(ngModel)]="v.precio" min="0" step="1" />
-                                </div>
-                              </div>
-                            }
-                          } @else {
-                            <div class="edit-row">
-                              <span class="edit-lbl">Precio Único</span>
-                              <div class="edit-input-box">
-                                <span class="curr">Bs.</span>
-                                <input type="number" [(ngModel)]="editingSinglePrecio" min="0" step="1" />
-                              </div>
-                            </div>
-                          }
-
-                          <div class="form-actions">
-                            <button type="button" class="btn-cancel" (click)="cancelarEdicion($event)">Cancelar</button>
-                            <button type="button" class="btn-save" (click)="guardarEdicion(plato, $event)">Guardar</button>
-                          </div>
-                        </div>
-                      } @else {
                         <!-- PORCIONES & PRECIOS Box -->
                         <div class="porciones-box">
                           <div class="porciones-header">PORCIONES & PRECIOS</div>
@@ -302,6 +326,7 @@ interface Categoria {
                                         <input 
                                           type="checkbox" 
                                           [checked]="v.disponible" 
+                                          [attr.aria-label]="'Disponibilidad de ' + v.nombre + ' de ' + plato.nombre"
                                           (change)="toggleDisponibilidadVariante(plato, v.id)"
                                         />
                                         <span class="slider round"></span>
@@ -317,14 +342,13 @@ interface Categoria {
                             </div>
                           }
                         </div>
-                      }
                     </div>
 
                     <!-- Card Footer -->
                     <div class="card-footer-admin">
                       <div class="status-indicator" [class.disponible]="isPlatoDisponible(plato)">
                         <span class="status-dot"></span>
-                        {{ isPlatoDisponible(plato) ? 'DISPONIBLE' : 'AGOTADO' }}
+                        {{ estadoPlatoMesero(plato) | uppercase }}
                       </div>
 
                       @if (isAdmin()) {
@@ -332,7 +356,8 @@ interface Categoria {
                           <label class="switch switch-master" title="Disponibilidad principal del plato">
                             <input 
                               type="checkbox" 
-                              [checked]="isPlatoDisponible(plato)" 
+                              [checked]="plato.disponible"
+                              [attr.aria-label]="'Disponibilidad de ' + plato.nombre"
                               (change)="togglePlatoDisponibilidad(plato)"
                             />
                             <span class="slider round"></span>
@@ -375,7 +400,7 @@ interface Categoria {
       }
 
       <!-- VIEW MODE 2: DEDICATED "CREAR NUEVA DELICIA" PANEL -->
-      @if (currentView() === 'create') {
+      @if (currentView() === 'create' && isAdmin()) {
         <div class="create-dish-panel animate-in">
           <!-- Header Bar -->
           <div class="create-header-bar">
@@ -636,7 +661,7 @@ interface Categoria {
 
       <!-- VIEW MODE 3: CONTROL DE STOCK & BEBIDAS -->
       @if (currentView() === 'stock') {
-        <div class="stock-admin-view animate-in">
+        <div class="stock-admin-view animate-in" [class.stock-readonly]="!canManageStock()">
           
           <!-- Stock Header Bar -->
           <div class="header-admin-bar">
@@ -646,9 +671,9 @@ interface Categoria {
                 <span class="crumb-sep">/</span>
                 <span class="crumb-current">Platos del Día & Disponibilidad</span>
               </div>
-              <h1 class="font-playfair">Control de Stock y Disponibilidad Diaria</h1>
+              <h1 class="font-playfair">Disponibilidad</h1>
               <p class="subtitle">
-                Supervisa en tiempo real las porciones disponibles de cada plato y bebida. Al llegar a cero, el producto se bloquea al instante en el menú digital y en salón.
+                Consulta el estado y las porciones disponibles de cada producto.
               </p>
             </div>
 
@@ -666,13 +691,17 @@ interface Categoria {
             </div>
           </div>
 
+          @if (estadoCarta() === 'error') {
+            <div class="stock-load-error" role="alert">No se pudo actualizar la carta. Comprueba la conexión y vuelve a intentarlo. <button type="button" (click)="cargarCarta()">Reintentar</button></div>
+          }
+
           <!-- Aviso de Solo Lectura (solo para roles sin permiso de edición) -->
           @if (!canManageStock()) {
             <div class="role-badge-panel warning glass-panel" style="padding: 12px 18px;">
               <div class="role-badge-left">
                 <lucide-icon name="lock" [size]="16" class="text-amber"></lucide-icon>
                 <div class="role-badge-sub" style="margin: 0; font-size: 0.84rem;">
-                  Vista de consulta en vivo — Verifica disponibilidad antes de tomar pedidos en mesa.
+                  Los ajustes de stock se realizan en cocina o administración.
                 </div>
               </div>
               <span class="readonly-tag">SOLO LECTURA</span>
@@ -708,7 +737,7 @@ interface Categoria {
                 <lucide-icon name="alert-triangle" class="icon-lg text-red"></lucide-icon>
               </div>
               <div class="kpi-content">
-                <div class="kpi-label">Agotados</div>
+                <div class="kpi-label">No disponibles</div>
                 <div class="kpi-number text-red">{{ totalAgotados() }}</div>
                 <div class="kpi-hint">Bloqueados en el menú</div>
               </div>
@@ -741,9 +770,9 @@ interface Categoria {
                 <lucide-icon name="utensils" class="icon-lg text-emerald"></lucide-icon>
               </div>
               <div class="kpi-content">
-                <div class="kpi-label">Porciones Listas</div>
-                <div class="kpi-number text-emerald">{{ totalPorcionesDisponibles() }}</div>
-                <div class="kpi-hint">Disponibles para servicio</div>
+                <div class="kpi-label">Stock suficiente</div>
+                <div class="kpi-number text-emerald">{{ totalConStock() }}</div>
+                <div class="kpi-hint">Productos con stock suficiente</div>
               </div>
             </div>
           </div>
@@ -754,6 +783,7 @@ interface Categoria {
               <lucide-icon name="search" [size]="15" class="search-icon"></lucide-icon>
               <input 
                 type="text" 
+                aria-label="Buscar por nombre de producto"
                 [ngModel]="stockSearchQuery()" 
                 (ngModelChange)="stockSearchQuery.set($event)"
                 placeholder="Buscar plato o bebida..." 
@@ -791,7 +821,7 @@ interface Categoria {
                 (click)="stockFilterState.set('agotados')"
               >
                 <span class="chip-dot dot-red"></span>
-                <span>Agotados ({{ totalAgotados() }})</span>
+                <span>No disponibles ({{ totalAgotados() }})</span>
               </button>
               <button 
                 type="button" 
@@ -809,7 +839,7 @@ interface Categoria {
                 (click)="stockFilterState.set('disponibles')"
               >
                 <span class="chip-dot dot-green"></span>
-                <span>Disponibles ({{ totalConStock() }})</span>
+                        <span>Stock suficiente ({{ totalConStock() }})</span>
               </button>
             </div>
           </div>
@@ -841,13 +871,17 @@ interface Categoria {
                     <div class="stock-item-details">
                       <span class="stock-cat-pill">{{ item.categoriaNombre }}</span>
                       <h3 class="stock-item-name">{{ item.nombre }}</h3>
-                      <span class="stock-price">Bs. {{ item.precioVenta }}</span>
+                      <span *ngIf="!isDespacho()" class="stock-price">Bs. {{ item.precioVenta }}</span>
                     </div>
                   </div>
 
                   <!-- Current Status Pill -->
                   <div class="col-status">
-                    @if (isItemAgotado(item)) {
+                    @if (!item.disponible) {
+                      <span class="badge-status-red">NO DISPONIBLE{{ item.controlarStock && (item.stockActual ?? 0) > 0 ? ' · ' + item.stockActual + ' en stock' : '' }}</span>
+                    } @else if (!item.controlarStock) {
+                      <span class="badge-status-slate">SIN LÍMITE DE STOCK</span>
+                    } @else if (isItemAgotado(item)) {
                       <span class="badge-status-red pulse-slow">
                         <lucide-icon name="alert-triangle" class="icon-xs"></lucide-icon>
                         SE TERMINÓ (0)
@@ -868,9 +902,9 @@ interface Categoria {
                   <!-- Quantity / Min Level -->
                   <div class="col-qty">
                     <div class="qty-control-box">
-                      <span class="qty-big-number">{{ item.stockActual ?? 0 }}</span>
-                      <span class="qty-unit">porciones listas</span>
-                      <div class="min-alert-box" title="Avisar cuando queden pocas porciones">
+                      <span class="qty-big-number">{{ item.controlarStock ? (item.stockActual ?? 0) : '—' }}</span>
+                      <span class="qty-unit">{{ item.controlarStock ? 'porciones listas' : 'Sin límite de stock' }}</span>
+                      <div class="min-alert-box" *ngIf="item.controlarStock" title="Avisar cuando queden pocas porciones">
                         <label>Avisar al quedar:</label>
                         @if (canManageStock()) {
                           <input 
@@ -950,7 +984,7 @@ interface Categoria {
                     } @else {
                       <div class="readonly-badge-cell">
                         <lucide-icon name="lock" class="icon-xs"></lucide-icon>
-                        <span>Solo Lectura (Caja / Admin)</span>
+                        <span>Solo consulta</span>
                       </div>
                     }
                   </div>
@@ -968,82 +1002,93 @@ interface Categoria {
 
     </div>
 
+    <!-- Editor fuera del contenedor animado para posicionarlo respecto a la pantalla. -->
+      @if (editingPlato() && isAdmin()) {
+        <div class="editor-backdrop" (click)="cancelarEdicion($event)">
+          <section class="editor-dialog" role="dialog" aria-modal="true" aria-labelledby="editor-title" (click)="$event.stopPropagation()">
+            <header class="editor-header">
+              <div><span class="editor-eyebrow">GESTIÓN DE CARTA</span><h2 id="editor-title">Editar producto</h2><p>Actualiza la información y los precios de {{ editingPlato()?.nombre }}.</p></div>
+              <button type="button" class="editor-close" (click)="cancelarEdicion($event)" [disabled]="guardandoEdicion()" aria-label="Cerrar edición">×</button>
+            </header>
+            <div class="editor-body">
+              <div class="editor-section"><div class="editor-section-title"><strong>Información del producto</strong><span>Nombre y descripción que verá el cliente.</span></div>
+                <label class="editor-field"><span>Nombre <b>*</b></span><input type="text" maxlength="120" [(ngModel)]="editingNombre" placeholder="Nombre del plato o bebida" /></label>
+                <label class="editor-field"><span>Descripción</span><textarea rows="3" maxlength="500" [(ngModel)]="editingDescripcion" placeholder="Ingredientes o detalles del producto"></textarea></label>
+              </div>
+              <div class="editor-section"><div class="editor-section-title"><strong>Precios de venta</strong><span>Ingresa los importes en bolivianos.</span></div>
+                @if (editingVariantes().length) {
+                  @for (v of editingVariantes(); track v.id) { <label class="editor-price-row"><span>{{ v.nombre }}</span><div><span>Bs.</span><input type="number" min="0.01" step="0.01" [(ngModel)]="v.precio" [attr.aria-label]="'Precio de ' + v.nombre" /></div></label> }
+                } @else { <label class="editor-price-row"><span>Precio del producto</span><div><span>Bs.</span><input type="number" min="0.01" step="0.01" [(ngModel)]="editingSinglePrecio" aria-label="Precio del producto" /></div></label> }
+              </div>
+              @if (errorEdicion()) { <div class="editor-error" role="alert">{{ errorEdicion() }}</div> }
+            </div>
+            <footer class="editor-footer"><button type="button" class="editor-cancel" (click)="cancelarEdicion($event)" [disabled]="guardandoEdicion()">Cancelar</button><button type="button" class="editor-save" (click)="guardarEdicion(editingPlato(), $event)" [disabled]="guardandoEdicion()">{{ guardandoEdicion() ? 'Guardando…' : 'Guardar cambios' }}</button></footer>
+          </section>
+        </div>
+      }
+
+
     <!-- MODAL PREPARACIÓN DEL DÍA (fuera de .animate-in para centrar en viewport) -->
     @if (modalAperturaOpen()) {
-      <div class="modal-backdrop-custom" (click)="modalAperturaOpen.set(false)">
-        <div class="modal-card-custom glass-panel" (click)="$event.stopPropagation()">
+      <div class="modal-backdrop-custom preparacion-backdrop" (click)="!guardandoApertura() && modalAperturaOpen.set(false)">
+        <div class="modal-card-custom preparacion-dialog" role="dialog" aria-modal="true" aria-labelledby="titulo-preparacion" (click)="$event.stopPropagation()">
           <div class="modal-header-custom">
             <div class="modal-title-wrap">
-              <lucide-icon name="sparkles" class="icon-md text-gold"></lucide-icon>
+              <span class="preparacion-header-icon"><lucide-icon name="utensils-crossed" [size]="20"></lucide-icon></span>
               <div>
-                <h2 class="modal-title font-playfair">Preparación del Día — Stock de Apertura</h2>
-                <p class="modal-sub">Define las porciones iniciales disponibles para cada plato y bebida en el turno actual.</p>
+                <span class="preparacion-eyebrow">COCINA Y DESPACHO</span>
+                <h2 id="titulo-preparacion" class="modal-title font-playfair">Preparación del día</h2>
+                <p class="modal-sub">Actualiza las porciones que prepararon para el servicio.</p>
               </div>
             </div>
-            <button type="button" class="btn-close-custom" (click)="modalAperturaOpen.set(false)">
+            <button type="button" class="btn-close-custom" aria-label="Cerrar preparación" [disabled]="guardandoApertura()" (click)="modalAperturaOpen.set(false)">
               <lucide-icon name="x" class="icon-sm"></lucide-icon>
             </button>
           </div>
 
           <div class="modal-body-custom scrollbar-custom">
-            <div class="apertura-quick-presets">
-              <span class="preset-title">Aplicar a todos:</span>
-              <button type="button" class="btn-preset" (click)="aplicarPresetMasivo(15)">
-                15 porciones
-              </button>
-              <button type="button" class="btn-preset" (click)="aplicarPresetMasivo(20)">
-                20 porciones
-              </button>
-              <button type="button" class="btn-preset" (click)="aplicarPresetMasivo(30)">
-                30 porciones
-              </button>
-              <button type="button" class="btn-preset" (click)="aplicarPresetMasivo(50)">
-                50 porciones
-              </button>
+            <div class="preparacion-search">
+              <lucide-icon name="search" [size]="17"></lucide-icon>
+              <input type="search" placeholder="Buscar plato o bebida" aria-label="Buscar producto en preparación" [ngModel]="busquedaApertura()" (ngModelChange)="busquedaApertura.set($event)" />
             </div>
-
+            <div class="preparacion-list-heading"><div><strong>Productos</strong><span>{{ aperturaFiltrada().length }} en la lista</span></div><span>{{ cambiosApertura().length }} {{ cambiosApertura().length === 1 ? 'cambio' : 'cambios' }}</span></div>
+            <p class="preparacion-hint">Solo se guardarán los productos que modifiques.</p>
             <div class="apertura-items-list">
-              @for (item of aperturaItems(); track item.platoId) {
-                <div class="apertura-row">
+              @for (item of aperturaFiltrada(); track item.platoId) {
+                <div class="apertura-row" [class.apertura-row--changed]="item.stockActual !== item.stockOriginal || item.stockMinimo !== item.minimoOriginal">
                   <div class="apertura-info">
                     <span class="apertura-cat">{{ item.categoria }}</span>
                     <strong class="apertura-name">{{ item.nombre }}</strong>
+                    <span class="apertura-current">{{ item.stockOriginal === null ? 'Sin límite de stock' : 'Actual: ' + item.stockOriginal + ' disponibles' }}</span>
                   </div>
-
                   <div class="apertura-qty-input-wrap">
-                    <label>Listos hoy:</label>
-                    <input 
-                      type="number" 
-                      min="0" 
-                      max="999"
-                      class="apertura-input"
-                      [(ngModel)]="item.stockActual"
-                    />
-                    <span class="apertura-unit">porc.</span>
+                    <label [for]="'stock-' + item.platoId">Disponibles</label>
+                    <div class="preparacion-stepper">
+                      <button type="button" [disabled]="guardandoApertura() || item.stockActual === null || item.stockActual <= 0" [attr.aria-label]="'Restar una porción de ' + item.nombre" (click)="ajustarPreparacion(item.platoId, -1)">−</button>
+                      <input type="number" min="0" step="1" inputmode="numeric" class="apertura-input" [id]="'stock-' + item.platoId" [ngModel]="item.stockActual" (ngModelChange)="actualizarPreparacion(item.platoId, 'stockActual', $event)" [disabled]="guardandoApertura()" placeholder="—" />
+                      <button type="button" [disabled]="guardandoApertura()" [attr.aria-label]="'Añadir una porción de ' + item.nombre" (click)="ajustarPreparacion(item.platoId, 1)">+</button>
+                    </div>
                   </div>
-
                   <div class="apertura-min-wrap">
-                    <label>Alerta mínima:</label>
-                    <input 
-                      type="number" 
-                      min="1" 
-                      max="50"
-                      class="apertura-input-min"
-                      [(ngModel)]="item.stockMinimo"
-                    />
+                    <label [for]="'minimo-' + item.platoId">Avisar al quedar</label>
+                    <input type="number" min="0" step="1" inputmode="numeric" class="apertura-input-min" [id]="'minimo-' + item.platoId" [ngModel]="item.stockMinimo" (ngModelChange)="actualizarPreparacion(item.platoId, 'stockMinimo', $event)" [disabled]="guardandoApertura()" />
                   </div>
                 </div>
+              } @empty {
+                <div class="preparacion-empty">No hay productos que coincidan con la búsqueda.</div>
               }
             </div>
+            @if (errorApertura()) { <div class="preparacion-error" role="alert">{{ errorApertura() }}</div> }
           </div>
 
           <div class="modal-footer-custom">
-            <button type="button" class="btn-action-outline-gold" (click)="modalAperturaOpen.set(false)">
+            <span class="preparacion-footer-count">{{ cambiosApertura().length }} {{ cambiosApertura().length === 1 ? 'producto modificado' : 'productos modificados' }}</span>
+            <button type="button" class="btn-action-outline-gold" [disabled]="guardandoApertura()" (click)="modalAperturaOpen.set(false)">
               Cancelar
             </button>
-            <button type="button" class="btn-action-filled-gold" (click)="guardarAperturaMasiva()" [disabled]="guardandoApertura()">
+            <button type="button" class="btn-action-filled-gold" (click)="guardarAperturaMasiva()" [disabled]="guardandoApertura() || !cambiosApertura().length">
               <lucide-icon name="check" class="icon-sm"></lucide-icon>
-              {{ guardandoApertura() ? 'Guardando...' : 'Guardar Stock del Día' }}
+              {{ guardandoApertura() ? 'Guardando...' : 'Guardar cambios' }}
             </button>
           </div>
         </div>
@@ -1065,6 +1110,7 @@ interface Categoria {
             <p style="color: #9a8e80; font-size: 0.82rem; line-height: 1.45; margin: 0;">
               Si el plato nunca tuvo ventas registradas, se eliminará permanentemente. Si ya tiene historial en comandas, quedará oculto de la carta digital del cliente para conservar tus reportes intactos.
             </p>
+            @if (errorEliminar()) { <div class="editor-error" role="alert">{{ errorEliminar() }}</div> }
           </div>
           <div class="modal-footer">
             <button type="button" class="btn-modal-cancel" (click)="platoAEliminar.set(null)" [disabled]="eliminandoPlato()">
@@ -1076,6 +1122,7 @@ interface Categoria {
           </div>
         </div>
       </div>
+    }
     }
   `,
   styles: [`
@@ -1258,6 +1305,31 @@ interface Categoria {
           color: #6b6257;
         }
       }
+    }
+
+    @media (max-width: 600px) {
+      .carta-container { gap: 18px; }
+      .header-admin-bar .subtitle { display: none; }
+      .header-admin-bar h1 { font-size: 1.65rem; line-height: 1.15; }
+      .filter-search-row {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 12px;
+        min-width: 0;
+      }
+      .search-box-wrapper { order: -1; width: 100%; }
+      .search-box-wrapper .search-input { min-height: 44px; }
+      .categories-tabs {
+        flex: none;
+        width: 100%;
+        min-width: 0;
+        padding-bottom: 3px;
+        overscroll-behavior-inline: contain;
+        scrollbar-width: thin;
+      }
+      .categories-tabs .tab-btn { flex: 0 0 auto; min-height: 42px; }
     }
 
     /* ── Category Header & Section ── */
@@ -3587,7 +3659,8 @@ interface Categoria {
         }
       }
     }
-  `]
+  `],
+  styleUrls: ['./carta-mesero.component.scss', './carta-adaptable.component.scss', './preparacion-dialog.component.scss', './carta-editor.component.scss']
 })
 export class CartaComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
@@ -3598,12 +3671,12 @@ export class CartaComponent implements OnInit, OnDestroy {
   private readonly baseUrl = 'http://localhost:3000/api';
 
   isItemAgotado(item: PlatoAdmin): boolean {
-    return item.stockActual == null || item.stockActual <= 0;
+    return !item.disponible || (!!item.controlarStock && (item.stockActual == null || item.stockActual <= 0));
   }
 
   isItemBajoStock(item: PlatoAdmin): boolean {
     return (
-      typeof item.stockActual === 'number' &&
+      item.disponible && !!item.controlarStock && typeof item.stockActual === 'number' &&
       item.stockActual > 0 &&
       item.stockActual <= (item.stockMinimo || 3)
     );
@@ -3644,11 +3717,20 @@ export class CartaComponent implements OnInit, OnDestroy {
     platoId: string;
     nombre: string;
     categoria: string;
-    stockActual: number;
+    stockActual: number | null;
     stockMinimo: number;
+    stockOriginal: number | null;
+    minimoOriginal: number;
     esBar: boolean;
     unidad: string;
   }>>([]);
+  busquedaApertura = signal('');
+  errorApertura = signal('');
+  aperturaFiltrada = computed(() => {
+    const texto = this.busquedaApertura().trim().toLocaleLowerCase('es');
+    return this.aperturaItems().filter((item) => !texto || `${item.nombre} ${item.categoria}`.toLocaleLowerCase('es').includes(texto));
+  });
+  cambiosApertura = computed(() => this.aperturaItems().filter((item) => item.stockActual !== item.stockOriginal || item.stockMinimo !== item.minimoOriginal));
 
   // Modales adicionales
   showCategoriaModal = signal(false);
@@ -3676,9 +3758,13 @@ export class CartaComponent implements OnInit, OnDestroy {
   guardandoPlato = signal(false);
   platoAEliminar = signal<any | null>(null);
   eliminandoPlato = signal(false);
+  errorEliminar = signal('');
 
   // Inline Edit States (Grid View)
   editingPlatoId = signal<string | null>(null);
+  editingPlato = signal<PlatoAdmin | null>(null);
+  guardandoEdicion = signal(false);
+  errorEdicion = signal('');
   editingVariantes = signal<Variante[]>([]);
   editingSinglePrecio = 0;
   editingNombre = '';
@@ -3691,9 +3777,21 @@ export class CartaComponent implements OnInit, OnDestroy {
   pastedUrl = '';
 
   isAdmin = computed(() => this.authService.currentUserSignal()?.rol === 'ADMIN');
+  isDespacho = computed(() => this.authService.currentUserSignal()?.rol === 'CHEF');
+  isMesero = computed(() => this.authService.currentUserSignal()?.rol === 'MESERO');
+  estadoCarta = signal<'cargando' | 'listo' | 'error'>('cargando');
+  totalFiltradoMesero = computed(() => this.filteredCategorias().reduce((total, categoria) => total + categoria.platos.length, 0));
+  platosDisponiblesMesero = computed(() => this.categorias().reduce((total, categoria) => total + categoria.platos.filter((plato) => this.estadoPlatoMesero(plato) === 'Disponible').length, 0));
+  estadoPlatoMesero(plato: PlatoAdmin): string {
+    if (!plato.disponible) return 'No disponible';
+    if (plato.controlarStock && (plato.stockActual == null || plato.stockActual <= 0)) return 'Agotado';
+    if (plato.variantes?.length && !plato.variantes.some((variante) => variante.disponible)) return 'Sin porciones';
+    if ((plato as any).disponibleAhora === false) return 'Fuera de horario';
+    return 'Disponible';
+  }
   canManageStock = computed(() => {
     const rol = this.authService.currentUserSignal()?.rol;
-    return rol === 'ADMIN' || rol === 'CAJERO';
+    return rol === 'ADMIN' || rol === 'CHEF';
   });
   private wsSubscription?: Subscription;
   private stockSub?: Subscription;
@@ -3735,7 +3833,6 @@ export class CartaComponent implements OnInit, OnDestroy {
         list.push({
           ...p,
           categoriaNombre: cat.nombre,
-          controlarStock: true,
         });
       }
     }
@@ -3743,13 +3840,13 @@ export class CartaComponent implements OnInit, OnDestroy {
   });
 
   totalAgotados = computed(() => {
-    return this.todosLosPlatos().filter((p) => p.stockActual == null || p.stockActual <= 0).length;
+    return this.todosLosPlatos().filter((p) => this.isItemAgotado(p)).length;
   });
 
   totalStockBajo = computed(() => {
     return this.todosLosPlatos().filter(
       (p) =>
-        typeof p.stockActual === 'number' &&
+          p.disponible && !!p.controlarStock && typeof p.stockActual === 'number' &&
         p.stockActual > 0 &&
         p.stockActual <= (p.stockMinimo || 3),
     ).length;
@@ -3757,7 +3854,7 @@ export class CartaComponent implements OnInit, OnDestroy {
 
   totalConStock = computed(() => {
     return this.todosLosPlatos().filter(
-      (p) => typeof p.stockActual === 'number' && p.stockActual > (p.stockMinimo || 3),
+      (p) => !!p.controlarStock && p.disponible && typeof p.stockActual === 'number' && p.stockActual > (p.stockMinimo || 3),
     ).length;
   });
 
@@ -3786,17 +3883,17 @@ export class CartaComponent implements OnInit, OnDestroy {
     }
 
     if (state === 'agotados') {
-      items = items.filter((i) => i.stockActual == null || i.stockActual <= 0);
+      items = items.filter((i) => this.isItemAgotado(i));
     } else if (state === 'bajo') {
       items = items.filter(
         (i) =>
-          typeof i.stockActual === 'number' &&
+          i.disponible && !!i.controlarStock && typeof i.stockActual === 'number' &&
           i.stockActual > 0 &&
           i.stockActual <= (i.stockMinimo || 3),
       );
     } else if (state === 'disponibles') {
       items = items.filter(
-        (i) => typeof i.stockActual === 'number' && i.stockActual > (i.stockMinimo || 3),
+        (i) => !!i.controlarStock && i.disponible && typeof i.stockActual === 'number' && i.stockActual > (i.stockMinimo || 3),
       );
     }
 
@@ -3810,6 +3907,9 @@ export class CartaComponent implements OnInit, OnDestroy {
   ultimaActualizacion = signal<string>('HOY ' + new Date().toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' }));
 
   ngOnInit() {
+    if (this.isDespacho()) {
+      this.currentView.set('stock');
+    }
     this.cargarCarta();
     
     // Subscribe to real-time menu events
@@ -3825,8 +3925,9 @@ export class CartaComponent implements OnInit, OnDestroy {
         if (data && data.platoId) {
           this.actualizarPlatoStockLocal(
             data.platoId,
-            data.stockActual,
+            data.stockActual ?? data.nuevoStock,
             data.disponible,
+            data.controlarStock ?? true,
           );
         }
       });
@@ -3838,6 +3939,7 @@ export class CartaComponent implements OnInit, OnDestroy {
   }
 
   cargarCarta() {
+    if (!this.categorias().length) this.estadoCarta.set('cargando');
     this.http.get<any>(`${this.baseUrl}/carta/categorias`).subscribe({
       next: (res) => {
         const data = res.data || [];
@@ -3852,6 +3954,7 @@ export class CartaComponent implements OnInit, OnDestroy {
               };
             });
             this.categorias.set(categoriesWithFullPlatos);
+            this.estadoCarta.set('listo');
             if (categoriesWithFullPlatos.length > 0 && !this.formPlato.categoriaId) {
               this.formPlato.categoriaId = categoriesWithFullPlatos[0].id;
             }
@@ -3859,10 +3962,11 @@ export class CartaComponent implements OnInit, OnDestroy {
           },
           error: () => {
             this.categorias.set(data);
+            this.estadoCarta.set('error');
           },
         });
       },
-      error: (err) => console.error('Error cargando la carta', err),
+      error: (err) => { console.error('Error cargando la carta', err); this.estadoCarta.set('error'); },
     });
   }
 
@@ -3871,14 +3975,7 @@ export class CartaComponent implements OnInit, OnDestroy {
   }
 
   isPlatoDisponible(plato: any): boolean {
-    if (!plato) return false;
-    if (plato.stockActual == null || plato.stockActual <= 0) {
-      return false;
-    }
-    if (plato.variantes && plato.variantes.length > 0) {
-      return plato.variantes.some((v: any) => v.disponible);
-    }
-    return plato.disponible;
+    return !!plato && this.estadoPlatoMesero(plato) === 'Disponible';
   }
 
   // ── MÉTODOS OPERATIVOS DE CONTROL DE STOCK (100% FINITO) ──
@@ -3924,7 +4021,7 @@ export class CartaComponent implements OnInit, OnDestroy {
         stockMinimo: num,
       })
       .subscribe({
-        error: (err) => console.error('Error al actualizar alerta mínima:', err),
+        error: (err) => { console.error('Error al actualizar alerta mínima:', err); this.cargarCarta(); },
       });
   }
 
@@ -3932,6 +4029,7 @@ export class CartaComponent implements OnInit, OnDestroy {
     platoId: string,
     stockActual: number | null,
     disponible: boolean,
+    controlarStock = true,
   ) {
     const cats = this.categorias();
     const updated = cats.map((c) => ({
@@ -3942,7 +4040,7 @@ export class CartaComponent implements OnInit, OnDestroy {
             ...p,
             stockActual: stockActual,
             disponible: disponible,
-            controlarStock: true,
+            controlarStock,
           };
         }
         return p;
@@ -3952,51 +4050,78 @@ export class CartaComponent implements OnInit, OnDestroy {
   }
 
   abrirModalApertura() {
+    if (!this.canManageStock()) return;
     const items = this.todosLosPlatos().map((p) => {
       return {
         platoId: p.id,
         nombre: p.nombre,
         categoria: p.categoriaNombre || 'Carta',
-        stockActual: p.stockActual ?? 15,
-        stockMinimo: p.stockMinimo || 3,
+        stockActual: p.stockActual ?? null,
+        stockOriginal: p.stockActual ?? null,
+        stockMinimo: p.stockMinimo ?? 3,
+        minimoOriginal: p.stockMinimo ?? 3,
         esBar: false,
         unidad: 'porc.',
       };
     });
     this.aperturaItems.set(items);
+    this.busquedaApertura.set('');
+    this.errorApertura.set('');
     this.modalAperturaOpen.set(true);
   }
 
-  aplicarPresetMasivo(cantidad: number) {
-    const items = this.aperturaItems().map((i) => ({
-      ...i,
-      stockActual: cantidad,
-    }));
-    this.aperturaItems.set(items);
+  actualizarPreparacion(id: string, campo: 'stockActual' | 'stockMinimo', valor: number | null) {
+    this.aperturaItems.update((items) => items.map((item) => item.platoId === id ? { ...item, [campo]: valor } : item));
+    this.errorApertura.set('');
+  }
+
+  ajustarPreparacion(id: string, delta: number) {
+    const item = this.aperturaItems().find((p) => p.platoId === id);
+    if (item) this.actualizarPreparacion(id, 'stockActual', Math.max(0, (item.stockActual ?? 0) + delta));
   }
 
   guardarAperturaMasiva() {
     if (!this.canManageStock()) return;
+    if (this.guardandoApertura()) return;
+    const cambios = this.cambiosApertura();
+    if (!cambios.length) return;
+    const invalido = cambios.some((i) =>
+      (i.stockActual !== i.stockOriginal && (i.stockActual === null || !Number.isInteger(i.stockActual) || i.stockActual < 0)) ||
+      !Number.isInteger(i.stockMinimo) || i.stockMinimo < 0,
+    );
+    if (invalido) {
+      this.errorApertura.set('Ingresa cantidades enteras mayores o iguales a cero.');
+      return;
+    }
+    this.errorApertura.set('');
     this.guardandoApertura.set(true);
 
     const payload = {
-      items: this.aperturaItems().map((i) => ({
+      items: cambios.map((i) => ({
         platoId: i.platoId,
-        stockActual: Math.max(0, Number(i.stockActual)),
-        stockMinimo: Math.max(0, Number(i.stockMinimo)),
+        ...(i.stockActual !== i.stockOriginal ? { stockActual: i.stockActual } : {}),
+        ...(i.stockMinimo !== i.minimoOriginal ? { stockMinimo: i.stockMinimo } : {}),
       })),
-      motivo: 'Preparación del día por ' + (this.authService.currentUserSignal()?.nombre || 'Caja/Administración'),
+      motivo: 'Preparación del día por ' + (this.authService.currentUserSignal()?.nombre || 'Cocina/Administración'),
     };
 
     this.http.post<any>(`${this.baseUrl}/carta/stock/bulk`, payload).subscribe({
-      next: () => {
+      next: (response) => {
         this.guardandoApertura.set(false);
-        this.modalAperturaOpen.set(false);
+        const resultado = response?.data ?? response;
+        if (resultado?.actualizados !== cambios.length) {
+          const guardados = new Set<string>((resultado?.items ?? []).map((item: { id: string }) => item.id));
+          this.aperturaItems.update((items) => items.map((item) => guardados.has(item.platoId) ? { ...item, stockOriginal: item.stockActual, minimoOriginal: item.stockMinimo } : item));
+          this.errorApertura.set(`Se guardaron ${resultado?.actualizados ?? 0} de ${cambios.length} productos. Revisa los pendientes e intenta nuevamente.`);
+        } else {
+          this.modalAperturaOpen.set(false);
+        }
         this.cargarCarta();
       },
       error: (err) => {
         console.error('Error guardando apertura masiva:', err);
         this.guardandoApertura.set(false);
+        this.errorApertura.set('No se pudo guardar. Revisa la conexión y vuelve a intentarlo.');
       },
     });
   }
@@ -4013,7 +4138,7 @@ export class CartaComponent implements OnInit, OnDestroy {
   }
 
   togglePlatoDisponibilidad(plato: any) {
-    const targetState = !this.isPlatoDisponible(plato);
+    const targetState = !plato.disponible;
     plato.disponible = targetState;
     if (plato.variantes && plato.variantes.length > 0) {
       plato.variantes.forEach((v: any) => (v.disponible = targetState));
@@ -4043,6 +4168,8 @@ export class CartaComponent implements OnInit, OnDestroy {
   activarEdicionRapida(plato: any, event: Event) {
     event.stopPropagation();
     this.editingPlatoId.set(plato.id);
+    this.editingPlato.set(plato);
+    this.errorEdicion.set('');
     this.editingNombre = plato.nombre || '';
     this.editingDescripcion = plato.descripcion || '';
     if (plato.variantes && plato.variantes.length > 0) {
@@ -4056,52 +4183,31 @@ export class CartaComponent implements OnInit, OnDestroy {
 
   cancelarEdicion(event: Event) {
     event.stopPropagation();
+    if (this.guardandoEdicion()) return;
     this.editingPlatoId.set(null);
+    this.editingPlato.set(null);
     this.editingVariantes.set([]);
+    this.errorEdicion.set('');
   }
 
-  guardarEdicion(plato: any, event: Event) {
+  guardarEdicion(plato: PlatoAdmin | null, event: Event) {
     event.stopPropagation();
-    const platoId = plato.id;
-    const nombreLimpio = this.editingNombre.trim() || plato.nombre;
-    const descLimpia = this.editingDescripcion.trim();
-
-    if (plato.variantes && plato.variantes.length > 0) {
-      const minPrecio = Math.min(...this.editingVariantes().map((v) => Number(v.precio)));
-      const platoUpdate = this.http.patch<any>(`${this.baseUrl}/carta/platos/${platoId}`, {
-        nombre: nombreLimpio,
-        descripcion: descLimpia,
-        precioVenta: minPrecio,
-      });
-      const varUpdates = this.editingVariantes().map((ev) =>
-        this.http.put<any>(`${this.baseUrl}/carta/variantes/${ev.id}/precio`, {
-          precio: Number(ev.precio),
-        })
-      );
-
-      forkJoin([platoUpdate, ...varUpdates]).subscribe({
-        next: () => {
-          this.editingPlatoId.set(null);
-          this.editingVariantes.set([]);
-          this.cargarCarta();
-        },
-        error: (err) => console.error('Error al actualizar plato y variantes', err),
-      });
-    } else {
-      this.http
-        .patch<any>(`${this.baseUrl}/carta/platos/${platoId}`, {
-          nombre: nombreLimpio,
-          descripcion: descLimpia,
-          precioVenta: Number(this.editingSinglePrecio),
-        })
-        .subscribe({
-          next: () => {
-            this.editingPlatoId.set(null);
-            this.cargarCarta();
-          },
-          error: (err) => console.error('Error al actualizar plato', err),
-        });
+    if (!plato || this.guardandoEdicion()) return;
+    const nombre = this.editingNombre.trim();
+    const variantes = this.editingVariantes().map(v => ({ id: v.id, precio: Number(v.precio) }));
+    const precioVenta = variantes.length ? Math.min(...variantes.map(v => v.precio)) : Number(this.editingSinglePrecio);
+    if (!nombre) { this.errorEdicion.set('Ingresa el nombre del producto.'); return; }
+    if (!Number.isFinite(precioVenta) || precioVenta <= 0 || variantes.some(v => !Number.isFinite(v.precio) || v.precio <= 0)) {
+      this.errorEdicion.set('Ingresa precios válidos mayores a Bs. 0.'); return;
     }
+    this.errorEdicion.set('');
+    this.guardandoEdicion.set(true);
+    this.http.put(`${this.baseUrl}/carta/platos/${plato.id}/datos-precios`, {
+      nombre, descripcion: this.editingDescripcion.trim(), precioVenta, variantes,
+    }).subscribe({
+      next: () => { this.guardandoEdicion.set(false); this.editingPlatoId.set(null); this.editingPlato.set(null); this.editingVariantes.set([]); this.cargarCarta(); },
+      error: (err) => { this.guardandoEdicion.set(false); this.errorEdicion.set(err?.error?.message || 'No se pudieron guardar los cambios. Inténtalo nuevamente.'); },
+    });
   }
 
   /* Navigation View Controller */
@@ -4133,6 +4239,7 @@ export class CartaComponent implements OnInit, OnDestroy {
 
   confirmarEliminarPlato(plato: any, event: Event) {
     event.stopPropagation();
+    this.errorEliminar.set('');
     this.platoAEliminar.set(plato);
   }
 
@@ -4149,7 +4256,7 @@ export class CartaComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.eliminandoPlato.set(false);
-        console.error('Error al retirar plato:', err);
+        this.errorEliminar.set(err?.error?.message || 'No se pudo retirar el producto. Inténtalo nuevamente.');
       },
     });
   }

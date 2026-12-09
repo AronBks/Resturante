@@ -667,7 +667,7 @@ El sistema opera bajo un modelo de control de acceso basado en roles (**RBAC est
 | **Pantalla de Inicio tras Login** | `/dashboard/overview` | `/dashboard/cocina` | `/dashboard/control-caja` | `/dashboard/mesas` |
 | **Panel de Hoy (Finanzas & Analítica Global)** | Sí (Exclusivo) | No | No | No |
 | **Salón & Mesas (Visualizar mapa y estados)** | Sí | No | Sí | Sí |
-| **Toma de Pedidos (Comanda Drawer en Mesa)** | Sí | No | Sí (Opcional) | Sí (Principal) |
+| **Toma de Pedidos (Comanda Drawer en Mesa)** | Sí | No | No | Sí (Principal) |
 | **Reapertura de Comandas (Pre-cerradas)** | Sí (Exclusivo) | No | No | No |
 | **Pase & Despacho (KDS en Vivo)** | Sí | Sí (Principal) | No | No |
 | **Cambiar Estado de Platos (Fogón ➔ Barra)** | Sí | Sí | No | No |
@@ -677,7 +677,8 @@ El sistema opera bajo un modelo de control de acceso basado en roles (**RBAC est
 | **Registro de Cobro de Mesas (`POR_COBRAR`)** | Sí | No | Sí (Principal) | No |
 | **Registro de Egresos de Caja Chica** | Sí | No | Sí (Auditado) | No |
 | **Gestión de Carta (Crear / Editar Platos)** | Sí (Exclusivo) | No | No | No |
-| **Consulta de Carta (Ingredientes / Recetas)** | Sí | Sí | No | Sí |
+| **Consulta de carta y disponibilidad** | Sí | Sí | Sí | Sí |
+| **Ajuste de stock y preparación del día** | Sí | Sí | No | No |
 | **Equipo de Trabajo (Crear / Editar Personal)** | Sí (Exclusivo) | No | No | No |
 
 ---

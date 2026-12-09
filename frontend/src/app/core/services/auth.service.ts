@@ -60,7 +60,7 @@ export class AuthService {
     // Presets inteligentes por rol
     switch (user.rol) {
       case RolUsuario.CAJERO:
-        return permiso === 'puedeCobrarCaja' || permiso === 'puedeVerFinanzas' || permiso === 'puedeReabrirComandas';
+        return permiso === 'puedeCobrarCaja' || permiso === 'puedeVerFinanzas';
       case RolUsuario.MESERO:
         return permiso === 'puedeTomarPedidos';
       case RolUsuario.CHEF:

@@ -66,7 +66,7 @@
     <!-- Top Navbar -->
     <header class="navbar">
       <div class="nav-left">
-        <button type="button" class="mobile-menu-trigger" (click)="toggleMobileSidebar()" aria-label="Abrir menú">
+        <button type="button" class="mobile-menu-trigger" (click)="toggleMobileSidebar()" aria-label="Abrir menú" [attr.aria-expanded]="mobileSidebarOpen()">
           <lucide-icon name="menu" [size]="20"></lucide-icon>
         </button>
         <span class="breadcrumb-brand">Tukuypaj</span>
@@ -76,9 +76,9 @@
 
       <!-- Status Indicator: discreto y profesional -->
       <div class="nav-right">
-        <div class="status-indicator">
+        <div class="status-indicator" [class.status-offline]="!conectado()">
           <span class="status-dot"></span>
-          <span class="status-text">Servicio En Línea</span>
+          <span class="status-text">{{ conectado() ? 'En línea' : 'Sin conexión' }}</span>
         </div>
       </div>
     </header>
@@ -87,5 +87,11 @@
     <main class="content-viewport">
       <router-outlet></router-outlet>
     </main>
+    @if (user()?.rol === 'MESERO') {
+      <nav class="waiter-mobile-nav" aria-label="Navegación de mesero">
+        <a routerLink="/dashboard/mesas" routerLinkActive="active" (click)="closeMobileSidebar()"><lucide-icon name="grid" [size]="19"></lucide-icon><span>Mesas</span></a>
+        <a routerLink="/dashboard/carta" routerLinkActive="active" (click)="closeMobileSidebar()"><lucide-icon name="book-open" [size]="19"></lucide-icon><span>Carta</span></a>
+      </nav>
+    }
   </div>
 </div>

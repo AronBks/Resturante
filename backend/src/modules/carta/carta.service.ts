@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CartaGateway } from './carta.gateway';
 import { PedidosGateway } from '../pedidos/pedidos.gateway';
@@ -186,6 +186,32 @@ export class CartaService {
     this.cartaGateway.server.emit('menu:actualizado', { platoId: id, imagenUrl: updated.imagenUrl });
     this.pedidosGateway.server.emit('menu:actualizado', { platoId: id, imagenUrl: updated.imagenUrl });
 
+    return updated;
+  }
+
+  async actualizarDatosYPrecios(id: string, data: { nombre: string; descripcion: string; precioVenta: number; variantes: { id: string; precio: number }[] }) {
+    if (typeof data?.nombre !== 'string' || !data.nombre.trim() || typeof data.descripcion !== 'string' ||
+      !Number.isFinite(data.precioVenta) || data.precioVenta <= 0 || !Array.isArray(data.variantes) ||
+      data.variantes.some(v => !v || typeof v.id !== 'string' || !Number.isFinite(v.precio) || v.precio <= 0)) {
+      throw new BadRequestException('Ingresa un nombre y precios válidos mayores a cero.');
+    }
+    const updated = await this.prisma.$transaction(async tx => {
+      const plato = await tx.plato.findUnique({ where: { id }, include: { variantes: true } });
+      if (!plato) throw new NotFoundException('Producto no encontrado.');
+      const ids = data.variantes.map(v => v.id);
+      if (new Set(ids).size !== ids.length || ids.length !== plato.variantes.length || plato.variantes.some(v => !ids.includes(v.id))) {
+        throw new BadRequestException('Las presentaciones cambiaron. Actualiza la carta y vuelve a intentarlo.');
+      }
+      for (const variante of data.variantes) {
+        await tx.variantePlato.update({ where: { id: variante.id }, data: { precio: variante.precio } });
+      }
+      return tx.plato.update({ where: { id }, data: {
+        nombre: data.nombre.trim(), descripcion: data.descripcion.trim(),
+        precioVenta: data.variantes.length ? Math.min(...data.variantes.map(v => v.precio)) : data.precioVenta,
+      }, include: { variantes: true } });
+    });
+    this.cartaGateway.server?.emit('menu:actualizado', { platoId: id });
+    this.pedidosGateway.server?.emit('menu:actualizado', { platoId: id });
     return updated;
   }
 
@@ -421,7 +447,7 @@ export class CartaService {
     return ahoraMinutos >= inicioMin && ahoraMinutos <= finMin;
   }
 
-  // ── GESTIÓN Y ADMINISTRACIÓN DE STOCK (ADMIN & CAJERO) ──
+  // ── GESTIÓN DE STOCK (ADMINISTRACIÓN Y COCINA) ──
 
   async actualizarStockPlato(
     id: string,
@@ -442,24 +468,24 @@ export class CartaService {
       throw new NotFoundException(`Plato con ID ${id} no encontrado`);
     }
 
-    const stockAnterior = plato.stockActual ?? 0;
-
-    let nuevoStock = plato.stockActual ?? 0;
-    if (dto.stockActual !== undefined && dto.stockActual !== null) {
-      nuevoStock = Math.max(0, dto.stockActual);
+    const stockAnterior = plato.stockActual;
+    const cambiaStock = dto.stockActual !== undefined && dto.stockActual !== null;
+    for (const valor of [dto.stockActual, dto.stockMinimo]) {
+      if (valor !== undefined && valor !== null && (!Number.isInteger(valor) || valor < 0)) {
+        throw new BadRequestException('Las cantidades deben ser números enteros mayores o iguales a cero.');
+      }
     }
-
-    const nuevoStockMinimo =
-      dto.stockMinimo !== undefined ? Math.max(0, dto.stockMinimo) : (plato.stockMinimo || 3);
+    const nuevoStock = cambiaStock ? dto.stockActual : plato.stockActual;
+    const nuevoStockMinimo = dto.stockMinimo ?? plato.stockMinimo;
 
     // Todo producto tiene stock finito: si llega a 0 queda agotado por hoy, pero permanece en carta
     const updated = await this.prisma.plato.update({
       where: { id },
       data: {
         stockActual: nuevoStock,
-        controlarStock: true,
+        controlarStock: cambiaStock ? true : plato.controlarStock,
         stockMinimo: nuevoStockMinimo,
-        disponible: true,
+        disponible: cambiaStock ? true : plato.disponible,
       },
       include: {
         categoria: { select: { id: true, nombre: true } },
@@ -473,7 +499,7 @@ export class CartaService {
       this.pedidosGateway.server.emit('plato:stock-actualizado', {
         platoId: id,
         stockActual: updated.stockActual,
-        controlarStock: true,
+        controlarStock: updated.controlarStock,
         stockMinimo: updated.stockMinimo,
         disponible: updated.disponible,
       });
@@ -502,7 +528,7 @@ export class CartaService {
             categoria: plato.categoria?.nombre,
             stockAnterior,
             stockNuevo: updated.stockActual,
-            controlarStock: true,
+            controlarStock: updated.controlarStock,
             stockMinimo: updated.stockMinimo,
             disponible: updated.disponible,
             motivo: dto.motivo,
@@ -519,7 +545,7 @@ export class CartaService {
   async reposicionMasivaStock(
     items: Array<{
       platoId: string;
-      stockActual: number;
+      stockActual?: number;
       controlarStock?: boolean;
       stockMinimo?: number;
     }>,

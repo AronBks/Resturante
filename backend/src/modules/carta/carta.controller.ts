@@ -151,6 +151,15 @@ export class CartaController {
     return this.cartaService.updatePlato(id, data);
   }
 
+  @Put('platos/:id/datos-precios')
+  @Roles('ADMIN')
+  actualizarDatosYPrecios(
+    @Param('id') id: string,
+    @Body() data: { nombre: string; descripcion: string; precioVenta: number; variantes: { id: string; precio: number }[] },
+  ) {
+    return this.cartaService.actualizarDatosYPrecios(id, data);
+  }
+
   @Patch('platos/:id/toggle-disponible')
   @Roles('ADMIN')
   toggleDisponible(@Param('id') id: string) {
@@ -178,10 +187,10 @@ export class CartaController {
     return this.cartaService.updateVariantePrecio(id, body.precio);
   }
 
-  // ── GESTIÓN DE STOCK (ADMIN Y CAJERO) ──
+  // ── GESTIÓN DE STOCK (ADMINISTRACIÓN Y COCINA) ──
 
   @Patch('platos/:id/stock')
-  @Roles('ADMIN', 'CAJERO')
+  @Roles('ADMIN', 'CHEF')
   actualizarStockPlato(
     @Param('id') id: string,
     @Body()
@@ -197,13 +206,13 @@ export class CartaController {
   }
 
   @Post('stock/bulk')
-  @Roles('ADMIN', 'CAJERO')
+  @Roles('ADMIN', 'CHEF')
   reposicionMasivaStock(
     @Body()
     body: {
       items: Array<{
         platoId: string;
-        stockActual: number;
+        stockActual?: number;
         controlarStock?: boolean;
         stockMinimo?: number;
       }>;

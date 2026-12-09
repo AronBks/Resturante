@@ -1,8 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterOutlet, RouterLink, RouterLinkActive, Router } from '@angular/router';
+import { RouterOutlet, RouterLink, RouterLinkActive, Router, NavigationEnd } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter } from 'rxjs';
 import { LucideAngularModule } from 'lucide-angular';
 import { AuthService } from '../../services/auth.service';
+import { SocketService } from '../../services/socket.service';
 import { RolUsuario } from '@sggi/shared';
 
 import { PermisosUsuario } from '../../services/auth.service';
@@ -25,6 +28,9 @@ interface SidebarItem {
 export class LayoutComponent {
   private authService = inject(AuthService);
   private router = inject(Router);
+  private socketService = inject(SocketService);
+  private navegacion = toSignal(this.router.events.pipe(filter((event) => event instanceof NavigationEnd)));
+  readonly conectado = this.socketService.isConnected;
   user = this.authService.currentUserSignal;
   mobileSidebarOpen = signal(false);
 
@@ -37,12 +43,13 @@ export class LayoutComponent {
   }
 
   tituloSeccion = computed(() => {
+    this.navegacion();
     const url = this.router.url;
     if (url.includes('/usuarios')) return 'Equipo de Trabajo';
     if (url.includes('/mesas')) return 'Salón & Mesas';
     if (url.includes('/control-caja')) return 'Control de Caja';
     if (url.includes('/cocina') || url.includes('/despacho')) return 'Pase & Despacho de Platos';
-    if (url.includes('/carta')) return 'Nuestra Carta';
+    if (url.includes('/carta')) return this.user()?.rol === RolUsuario.CHEF ? 'Disponibilidad' : 'Nuestra Carta';
     if (url.includes('/overview')) return 'Panel de Hoy';
     return 'Panel de Control';
   });
@@ -79,10 +86,10 @@ export class LayoutComponent {
         roles: [RolUsuario.ADMIN, RolUsuario.CAJERO],
       },
       {
-        label: 'Carta y Platos del Día',
+        label: this.user()?.rol === RolUsuario.CHEF ? 'Disponibilidad' : 'Carta y Platos del Día',
         route: '/dashboard/carta',
         iconName: 'utensils-crossed',
-        roles: [RolUsuario.ADMIN, RolUsuario.CHEF, RolUsuario.MESERO],
+        roles: [RolUsuario.ADMIN, RolUsuario.CHEF, RolUsuario.MESERO, RolUsuario.CAJERO],
       },
       {
         label: 'Equipo de Trabajo',

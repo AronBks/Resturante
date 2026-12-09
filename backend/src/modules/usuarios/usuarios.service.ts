@@ -37,7 +37,7 @@ export function obtenerPermisosPorDefecto(rol: RolUsuario): PermisosUsuario {
         puedeTomarPedidos: false,
         puedeCobrarCaja: true,
         puedeOperarCocina: false,
-        puedeReabrirComandas: true,
+        puedeReabrirComandas: false,
         puedeModificarCarta: false,
         puedeVerFinanzas: true,
         puedeAdministrarUsuarios: false,

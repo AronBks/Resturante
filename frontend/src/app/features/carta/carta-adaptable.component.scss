@@ -1,0 +1,148 @@
+.carta-mobile-view-switch { display: none; }
+.stock-load-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid #925e42; border-radius: 9px; background: #35231b; color: #f2d1b6; font-size: .8rem; }
+.stock-load-error button { color: #f2d1b6; background: none; border: 0; text-decoration: underline; cursor: pointer; }
+
+@media (max-width: 768px) {
+  .carta-container .main-view-nav-tabs { display: none; }
+  .carta-mobile-view-switch {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+    padding: 13px 14px;
+    border: 1px solid #4a3828;
+    border-radius: 12px;
+    background: #211a14;
+  }
+  .carta-mobile-view-switch label {
+    color: #b7a592;
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .carta-mobile-view-switch select {
+    width: 100%;
+    min-height: 46px;
+    padding: 0 12px;
+    color: #f2dfc4;
+    background: #2d2218;
+    border: 1px solid #705336;
+    border-radius: 8px;
+    font: 600 .87rem var(--font-body, sans-serif);
+    cursor: pointer;
+  }
+  .carta-mobile-view-switch select:focus-visible { outline: 2px solid #e3b779; outline-offset: 2px; }
+}
+
+@media (max-width: 1024px) {
+  .carta-container { min-width: 0; }
+  .main-view-nav-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 6px; box-sizing: border-box; }
+  .main-view-nav-tabs .tab-nav-btn { min-width: 0; min-height: 58px; justify-content: center; padding: 10px 12px; line-height: 1.25; }
+  .main-view-nav-tabs .tab-nav-btn > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+  .platos-grid-admin { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+  .plato-card-admin.agotado { opacity: 1; }
+  .card-img-header .btn-pencil-edit { width: 44px; height: 44px; }
+  .card-img-header .card-floating-actions { gap: 8px; top: 8px; right: 8px; }
+  .card-img-header .agotado-top-badge { top: 12px; left: 10px; max-width: 40%; line-height: 1.25; }
+  .stock-filter-toolbar { min-width: 0; }
+  .stock-table-card .stock-table-body .stock-table-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 18px; gap: 14px; }
+  .stock-table-row .col-item { min-width: 0; }
+  .stock-table-row .col-status { justify-self: end; }
+  .stock-table-row .col-qty { grid-column: 1; }
+  .stock-table-row .col-actions { grid-column: 1 / -1; width: 100%; }
+  .stock-table-row .btn-stock-micro, .stock-table-row .btn-stock-pill { min-height: 44px; min-width: 44px; }
+  .stock-search-wrap input, .stock-select { min-height: 44px; }
+  .chip-btn { min-height: 42px; }
+  /* La superficie táctil es de 48 × 44; la pista visible conserva su forma horizontal. */
+  .carta-container .switch {
+    display: inline-flex;
+    position: relative;
+    flex: 0 0 48px;
+    width: 48px;
+    height: 44px;
+    min-width: 48px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+  .carta-container .switch .slider,
+  .carta-container .switch-mini .slider {
+    position: absolute;
+    inset: auto;
+    width: 42px;
+    height: 24px;
+    box-sizing: border-box;
+    border-radius: 999px;
+  }
+  .carta-container .switch .slider::before,
+  .carta-container .switch-mini .slider::before {
+    width: 16px;
+    height: 16px;
+    left: 3px;
+    bottom: 3px;
+    border-radius: 50%;
+  }
+  .carta-container .switch input:checked + .slider::before,
+  .carta-container .switch-mini input:checked + .slider::before {
+    transform: translateX(18px);
+  }
+  .tab-nav-btn:focus-visible, .btn-pencil-edit:focus-visible, .chip-btn:focus-visible, .switch input:focus-visible + .slider { outline: 2px solid #f1c876; outline-offset: 3px; }
+}
+
+@media (max-width: 600px) {
+  .main-view-nav-tabs .tab-nav-btn { flex-wrap: wrap; column-gap: 6px; row-gap: 4px; font-size: .76rem; }
+  .main-view-nav-tabs .tab-nav-btn > lucide-icon { flex: 0 0 auto; }
+  .main-view-nav-tabs .tab-nav-btn .tab-count-pill,
+  .main-view-nav-tabs .tab-nav-btn .tab-alert-pill,
+  .main-view-nav-tabs .tab-nav-btn .tab-warning-pill,
+  .main-view-nav-tabs .tab-nav-btn .tab-ok-pill { font-size: .65rem; padding: 2px 6px; }
+  .category-header { gap: 10px; align-items: flex-start; }
+  .category-header .items-count-badge { flex-shrink: 0; }
+  .card-img-header { height: 175px; }
+  .stock-table-card .stock-table-body .stock-table-row { padding: 14px; gap: 12px; }
+  .stock-table-row .col-status { grid-column: 1 / -1; justify-self: start; }
+  .stock-table-row .col-qty { grid-column: 1 / -1; }
+}
+
+@media (max-width: 768px) {
+  .carta-container .stock-admin-view { gap: 12px; }
+  .carta-container .stock-admin-view .header-admin-bar { align-items: center; flex-wrap: nowrap; gap: 10px; }
+  .carta-container .stock-admin-view .header-admin-bar .header-left { min-width: 0; }
+  .carta-container .stock-admin-view .header-admin-bar .breadcrumb { display: none; }
+  .carta-container .stock-admin-view .header-admin-bar h1 { font-size: 1.55rem; line-height: 1.2; margin: 0; }
+  .carta-container .stock-admin-view .header-admin-bar .header-actions { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .carta-container .stock-admin-view .header-admin-bar .header-actions button { min-height: 42px; padding: 8px 10px; font-size: .72rem; }
+  .carta-container .stock-admin-view .stock-kpi-grid { display: none; }
+  .carta-container .stock-admin-view .role-badge-panel { min-height: 38px; padding: 8px 12px !important; gap: 8px; }
+  .carta-container .stock-admin-view .role-badge-panel .role-badge-sub { font-size: .72rem !important; line-height: 1.35; }
+  .carta-container .stock-admin-view .readonly-tag { display: none; }
+  .carta-container .stock-admin-view .stock-filter-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 11px; }
+  .carta-container .stock-admin-view .stock-filter-toolbar .stock-search-wrap { min-width: 0; width: 100%; }
+  .carta-container .stock-admin-view .stock-filter-select-wrap { min-width: 0; }
+  .carta-container .stock-admin-view .stock-filter-select-wrap .filter-mini-label { display: none; }
+  .carta-container .stock-admin-view .stock-filter-select-wrap .stock-select { width: 100%; }
+  .carta-container .stock-admin-view .stock-filter-toolbar .stock-status-chips { flex-wrap: nowrap; overflow-x: auto; min-width: 0; width: 100%; padding-bottom: 3px; scrollbar-width: thin; }
+  .carta-container .stock-admin-view .stock-status-chips .chip-btn { flex: 0 0 auto; min-height: 40px; padding: 7px 11px; font-size: .72rem; white-space: nowrap; }
+  .carta-container .stock-admin-view .stock-table-card .stock-table-body .stock-table-row { grid-template-columns: minmax(0, 1fr) auto; gap: 9px 12px; padding: 12px; }
+  .carta-container .stock-admin-view .stock-table-row .col-item { grid-column: 1; min-width: 0; }
+  .carta-container .stock-admin-view .stock-table-row .col-item .stock-thumb-img { width: 46px; height: 46px; }
+  .carta-container .stock-admin-view .stock-table-row .col-item .stock-item-name { font-size: .88rem; overflow-wrap: anywhere; }
+  .carta-container .stock-admin-view .stock-table-row .col-status { grid-column: 2; justify-self: end; }
+  .carta-container .stock-admin-view .stock-table-row .col-status > span { max-width: 125px; white-space: normal; font-size: .64rem; line-height: 1.3; }
+  .carta-container .stock-admin-view .stock-table-row .col-qty { grid-column: 1 / -1; }
+  .carta-container .stock-admin-view .stock-table-row .col-actions { grid-column: 1 / -1; }
+  .carta-container .stock-admin-view .stock-table-row .qty-control-box { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 5px 8px; }
+  .carta-container .stock-admin-view .stock-table-row .qty-big-number { font-size: 1rem; }
+  .carta-container .stock-admin-view .stock-table-row .min-alert-box { margin-left: auto; }
+  .carta-container .stock-readonly .stock-table-row .col-qty,
+  .carta-container .stock-readonly .stock-table-row .col-actions { display: none; }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .carta-container .stock-admin-view .stock-kpi-grid { gap: 10px; }
+  .carta-container .stock-admin-view .stock-kpi-card { padding: 12px 14px; }
+  .carta-container .stock-admin-view .stock-kpi-card .kpi-icon-wrap { width: 38px; height: 38px; }
+  .carta-container .stock-admin-view .stock-kpi-card .kpi-number { font-size: 1.35rem; }
+  .carta-container .stock-readonly .stock-table-row .col-actions { display: none; }
+}
