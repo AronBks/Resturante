@@ -97,6 +97,11 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
     return rol === 'ADMIN' || rol === 'CAJERO';
   });
 
+  puedeTomarPedidos = computed(() => {
+    const rol = this.authService.userRole();
+    return rol === 'ADMIN' || rol === 'MESERO';
+  });
+
   // Signals
   platosSignal = signal<Plato[]>([]);
   comandaItems = signal<ItemComanda[]>([]);
@@ -129,11 +134,7 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
   pedidoParaCobro = signal<PedidoParaCobro | null>(null);
 
   esSolicitudPago(): boolean {
-    if (this.mesa?.estado === 'POR_COBRAR') return true;
-    const l = this.llamadaActiva;
-    if (!l) return false;
-    const m = (l.motivo || '').toLowerCase();
-    return m.includes('pago') || m.includes('cuenta') || m.includes('efectivo') || m.includes('qr');
+    return this.mesa?.estado === 'POR_COBRAR';
   }
 
   getMetodoPagoSolicitado(): string {
@@ -529,6 +530,7 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
   // ── Selección y suma de platos ──
   abrirPersonalizarPlato(plato: any, event?: Event) {
     if (event) event.stopPropagation();
+    this.errorMessage.set('');
 
     if (this.isAgotado(plato)) {
       this.errorMessage.set(`Lo sentimos: El plato "${plato.nombre}" se encuentra agotado en cocina.`);
@@ -584,7 +586,7 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
     if (!plato || !variante) return;
 
     if (plato.controlarStock && plato.stockActual !== null && plato.stockActual !== undefined) {
-      const actualEnDraft = this.comandaItems().find((i) => i.platoId === plato.id && i.varianteId === variante.id)?.cantidad || 0;
+      const actualEnDraft = this.getPlatoDraftQty(plato.id);
       if (actualEnDraft + cant > plato.stockActual) {
         this.errorMessage.set(`Stock insuficiente: Solo quedan ${plato.stockActual} porciones de "${plato.nombre}".`);
         return;
@@ -660,7 +662,7 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
   incrementarCantidad(item: ItemComanda) {
     const plato = this.platosSignal().find((p) => p.id === item.platoId);
     if (plato?.controlarStock && plato.stockActual !== null && plato.stockActual !== undefined) {
-      if (item.cantidad >= plato.stockActual) {
+      if (this.getPlatoDraftQty(item.platoId) >= plato.stockActual) {
         this.errorMessage.set(`Solo quedan ${plato.stockActual} porciones disponibles de "${item.nombre}".`);
         return;
       }
@@ -792,6 +794,7 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   submitComanda() {
+    if (!this.puedeTomarPedidos()) return;
     if (!this.mesa || this.comandaItems().length === 0) return;
     this.isSubmitting.set(true);
     this.errorMessage.set('');
@@ -848,6 +851,7 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   abrirCatalogoAgregar() {
+    if (!this.puedeTomarPedidos()) return;
     this.mobileCatalogTab.set('CATALOGO');
     this.viewMode.set('CATALOG');
   }
@@ -893,7 +897,8 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
     const sent = this.activeSentItems();
 
     if (sent.length === 0) {
-      this.abrirCatalogoAgregar();
+      if (this.puedeTomarPedidos()) this.abrirCatalogoAgregar();
+      else this.errorMessage.set('No hay una comanda activa para cobrar.');
       return;
     }
 

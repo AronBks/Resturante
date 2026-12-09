@@ -170,7 +170,7 @@ export class PedidosController {
    */
   @Post('reabrir-comanda')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles('ADMIN', 'MESERO', 'CAJERO')
+  @Roles('ADMIN', 'MESERO')
   reabrirComanda(
     @CurrentUser('id') userId: string,
     @CurrentUser('nombre') userName: string,
@@ -239,7 +239,7 @@ export class PedidosController {
 
   @Post()
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles('ADMIN', 'MESERO', 'CAJERO')
+  @Roles('ADMIN', 'MESERO')
   crear(
     @CurrentUser('id') userId: string,
     @Body() dto: CrearPedidoDto,
@@ -273,7 +273,7 @@ export class PedidosController {
 
   @Patch(':id/items/:itemId/estado')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles('ADMIN', 'CHEF', 'MESERO', 'CAJERO')
+  @Roles('ADMIN', 'CHEF', 'MESERO')
   actualizarEstadoItem(
     @Param('id') id: string,
     @Param('itemId') itemId: string,
@@ -288,14 +288,14 @@ export class PedidosController {
 
   @Post(':id/servir-todos')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles('ADMIN', 'CHEF', 'MESERO', 'CAJERO')
+  @Roles('ADMIN', 'CHEF', 'MESERO')
   servirTodos(@Param('id') id: string) {
     return this.pedidosService.servirTodosLosItems(id);
   }
 
   @Patch(':id/estado')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles('ADMIN', 'CHEF', 'MESERO', 'CAJERO')
+  @Roles('ADMIN', 'CHEF', 'MESERO')
   actualizarEstadoPedido(
     @Param('id') id: string,
     @Body() dto: ActualizarPedidoEstadoDto,

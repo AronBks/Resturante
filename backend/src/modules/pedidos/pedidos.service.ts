@@ -102,6 +102,7 @@ export class PedidosService {
                   EstadoPedido.ENTREGADO,
                 ],
               },
+              transacciones: { none: {} },
             },
             take: 1,
             orderBy: { createdAt: 'desc' },
@@ -713,6 +714,7 @@ export class PedidosService {
     let pedidoActivo = await tx.pedido.findFirst({
       where: {
         mesaId,
+        transacciones: { none: {} },
         estado: {
           in: [
             EstadoPedido.ABIERTO,
@@ -995,6 +997,7 @@ export class PedidosService {
     return this.prisma.pedido.findFirst({
       where: {
         mesaId,
+        transacciones: { none: {} },
         estado: {
           in: [EstadoPedido.ABIERTO, EstadoPedido.EN_COCINA, EstadoPedido.LISTO, EstadoPedido.ENTREGADO],
         },

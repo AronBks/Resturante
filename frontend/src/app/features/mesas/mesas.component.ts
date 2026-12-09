@@ -111,6 +111,11 @@ export class MesasComponent implements OnInit, OnDestroy {
     return rol === 'ADMIN' || rol === 'CAJERO';
   });
 
+  puedeTomarPedidos = computed(() => {
+    const rol = this.authService.userRole();
+    return rol === 'ADMIN' || rol === 'MESERO';
+  });
+
   puedeReabrirComandas = computed(() => {
     const rol = this.authService.userRole();
     return rol === 'ADMIN';
@@ -453,6 +458,10 @@ export class MesasComponent implements OnInit, OnDestroy {
         const mapDetalle: Record<string, { motivo: string; timestamp: string }> = {};
         for (const l of llamadas) {
           if (l?.mesaNumero) {
+            const mesa = this.mesas().find((item) => item.numero === l.mesaNumero);
+            const motivo = (l.motivo || '').toLowerCase();
+            const esCobro = ['pago', 'cuenta', 'efectivo', 'qr'].some((palabra) => motivo.includes(palabra));
+            if (mesa && esCobro && mesa.estado !== 'POR_COBRAR') continue;
             setLlamando.add(l.mesaNumero);
             mapDetalle[l.mesaNumero] = {
               motivo: l.motivo || 'Atención presencial solicitada en mesa',
@@ -569,6 +578,16 @@ export class MesasComponent implements OnInit, OnDestroy {
       .onEvent<any>('pago:confirmado')
       .subscribe((data) => {
         const mesaNum = data?.mesaNumero || 'Salón';
+        this.mesasLlamando.update((prev) => {
+          const next = new Set(prev);
+          next.delete(mesaNum);
+          return next;
+        });
+        this.llamadasDetalle.update((prev) => {
+          const next = { ...prev };
+          delete next[mesaNum];
+          return next;
+        });
         this.agregarEvento({
           tipo: 'CUENTA',
           titulo: `Mesa ${mesaNum}: Pago confirmado`,
@@ -829,7 +848,11 @@ const subMeseroAtendido = this.socketService
   getLlamadaMesa(mesa: Mesa | null): { motivo: string; timestamp: string } | null {
     if (!mesa) return null;
     const l = this.llamadasDetalle()[mesa.numero];
-    if (l?.motivo) return l;
+    const motivo = (l?.motivo || '').toLowerCase();
+    const esCobro = ['pago', 'cuenta', 'efectivo', 'qr'].some((palabra) => motivo.includes(palabra));
+    if (l?.motivo && (!esCobro || mesa.estado === 'POR_COBRAR')) return l;
+
+    if (mesa.estado !== 'POR_COBRAR') return null;
 
     const p = mesa.pedidos?.[0];
     if (p?.metodoPagoPreferido) {

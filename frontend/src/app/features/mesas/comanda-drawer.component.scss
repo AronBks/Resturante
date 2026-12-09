@@ -2580,3 +2580,73 @@
   }
 }
 
+/* Catálogo de servicio: controles cómodos para teléfono y tableta. */
+.catalog-feedback {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid #8c5832;
+  border-radius: 10px;
+  background: #302019;
+  color: #ffd8b0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  span { flex: 1; }
+  button { border: 0; background: transparent; color: inherit; font-size: 1.3rem; cursor: pointer; }
+}
+
+.catalog-empty {
+  grid-column: 1 / -1;
+  padding: 34px 20px;
+  color: #b9aa98;
+  text-align: center;
+  line-height: 1.5;
+  border: 1px dashed #514137;
+  border-radius: 14px;
+}
+
+@media (max-width: 860px) {
+  .mobile-pos-topbar {
+    gap: 12px;
+    padding: max(14px, env(safe-area-inset-top)) 16px 12px;
+    background: #1a1511;
+    &__text strong { font-size: 1.15rem; color: #f4eadb; }
+    &__text span { margin-top: 2px; font-size: 0.75rem; color: #c2b3a0; }
+  }
+  .mobile-pos-back-btn { width: 42px; height: 42px; }
+  .mobile-pos-tab { min-height: 44px; font-size: 0.82rem; }
+  .modal-catalog-left {
+    padding: 14px 14px 0;
+    .modal-search-field { height: 46px; margin-bottom: 12px; }
+  }
+  .modal-category-chips .modal-chip { min-height: 38px; padding-inline: 15px; }
+  .modal-dishes-grid { gap: 12px; padding-bottom: 110px; align-content: start; }
+  .modal-dish-card {
+    min-height: 0;
+    border-color: #3b3027;
+    background: #1d1814;
+    .dish-card-thumb { height: 110px; }
+    .dish-card-text { padding: 10px 11px 2px; }
+    .dish-card-text .dish-name-heading { font-size: 0.88rem; line-height: 1.25; }
+    .dish-card-text .dish-desc-text { color: #b5a99a; margin-top: 4px; }
+    .dish-card-action-bar { padding: 8px 10px 11px; }
+  }
+  .dish-plus-circle-btn { min-width: 40px; min-height: 40px; }
+  .mobile-floating-order-bar {
+    padding: 5px;
+    border-color: #bd9443;
+    background: #292016;
+  }
+  .mfob-review-btn {
+    min-height: 52px;
+    padding: 5px 10px;
+    .mfob-info { flex: 1; }
+    .mfob-info strong { font-size: 0.85rem; }
+    .mfob-info span { color: #d8cbb9; }
+  }
+  .modal-order-tray-right .tray-right-footer { padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+  .stepper-pill .btn-step { min-width: 40px; min-height: 40px; }
+}
+

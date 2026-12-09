@@ -427,10 +427,10 @@
                   <div class="pax-dashed-circle">
                     <span>{{ mesa.capacidad }} Pax</span>
                   </div>
-                  <span class="btn-take-order-prompt">
+                  @if (puedeTomarPedidos()) { <span class="btn-take-order-prompt">
                     <lucide-icon name="plus-circle" [size]="12"></lucide-icon>
                     <span>Tomar Pedido</span>
-                  </span>
+                  </span> }
                 </div>
 
               }

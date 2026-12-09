@@ -20,7 +20,7 @@ export class MesasService {
           select: { id: true, nombre: true, rol: true, email: true },
         },
         pedidos: {
-          where: { estado: { in: ['ABIERTO', 'EN_COCINA', 'LISTO', 'ENTREGADO'] } },
+          where: { estado: { in: ['ABIERTO', 'EN_COCINA', 'LISTO', 'ENTREGADO'] }, transacciones: { none: {} } },
           select: {
             id: true,
             estado: true,
@@ -66,7 +66,7 @@ export class MesasService {
           select: { id: true, nombre: true, rol: true, email: true },
         },
         pedidos: {
-          where: { estado: { in: ['ABIERTO', 'EN_COCINA', 'LISTO', 'ENTREGADO'] } },
+          where: { estado: { in: ['ABIERTO', 'EN_COCINA', 'LISTO', 'ENTREGADO'] }, transacciones: { none: {} } },
           include: {
             detalles: {
               include: { plato: { select: { nombre: true } } },

@@ -27,11 +27,11 @@
         <div class="header-meta-row">
           <div class="meta-item">
             <lucide-icon name="clock" [size]="13"></lucide-icon>
-            <span>{{ tiempoTranscurridoText() }}</span>
+            <span>{{ mesa?.estado === 'LIBRE' ? 'Disponible' : tiempoTranscurridoText() }}</span>
           </div>
           <div class="meta-item meta-resp-highlight" title="Mesero Físico Responsable de Salón">
             <lucide-icon name="user-check" [size]="13" class="text-gold"></lucide-icon>
-            <span>Resp: <strong>{{ activeMeseroNombre() || 'Carlos Condori' }}</strong></span>
+            <span>Resp: <strong>{{ activeMeseroNombre() || 'Sin asignar' }}</strong></span>
           </div>
           <div class="meta-item">
             <lucide-icon name="users" [size]="13"></lucide-icon>
@@ -83,11 +83,11 @@
       }
 
       <!-- ── ACCIONES RÁPIDAS DEL MESERO ── -->
-      <section class="quick-actions-bar">
-        <button class="qa-btn" (click)="abrirCatalogoAgregar()" title="Añadir platos a la orden">
+      <section class="quick-actions-bar" *ngIf="mesa?.estado !== 'LIBRE'">
+        @if (puedeTomarPedidos()) { <button class="qa-btn" (click)="abrirCatalogoAgregar()" title="Añadir platos a la orden">
           <lucide-icon name="plus-circle" [size]="18" class="qa-icon"></lucide-icon>
           <span>Añadir Platos</span>
-        </button>
+        </button> }
 
         <button
           class="qa-btn"
@@ -185,11 +185,15 @@
               <div class="empty-comanda-box">
                 <lucide-icon name="utensils" [size]="28" class="empty-icon-gold"></lucide-icon>
                 <strong class="empty-title">Sin comanda activa</strong>
+                @if (puedeTomarPedidos()) {
                 <p class="empty-sub">Esta mesa está lista para registrar el primer pedido.</p>
                 <button class="btn-take-order-empty" (click)="abrirCatalogoAgregar()">
                   <lucide-icon name="plus-circle" [size]="16"></lucide-icon>
                   <span>Tomar Pedido / Añadir Platos</span>
                 </button>
+                } @else {
+                <p class="empty-sub">No hay pedidos pendientes de cobro en esta mesa.</p>
+                }
               </div>
             }
           </div>
@@ -226,6 +230,7 @@
 
       <!-- ── FOOTER: CONTROL FINANCIERO Y CIERRE DE MESA ── -->
       <footer class="drawer-financial-footer">
+        @if (activeSentItems().length > 0) {
         <div class="footer-subtotal-row">
           <span class="subtotal-label">Subtotal</span>
           <span class="subtotal-val">Bs. {{ getComandaTotal() | number:'1.2-2' }}</span>
@@ -235,6 +240,7 @@
           <span class="total-title">Total a Cobrar</span>
           <strong class="total-amount-serif">Bs. {{ getComandaTotal() | number:'1.2-2' }}</strong>
         </div>
+        }
 
         @if (activeSentItems().length > 0) {
           @if (puedeCobrar()) {
@@ -252,7 +258,7 @@
               <span>Cuenta abierta · El cobro y cierre de mesa se realiza en caja.</span>
             </div>
           }
-        } @else {
+        } @else if (puedeTomarPedidos()) {
           <button class="btn-proceder-pago" (click)="abrirCatalogoAgregar()">
             <lucide-icon name="plus" [size]="16"></lucide-icon>
             <span>Tomar Pedido</span>
@@ -272,16 +278,13 @@
       <!-- Barra superior de navegación móvil para el Mesero (Solo visible en <= 860px) -->
       <div class="mobile-pos-topbar">
         <div class="mobile-pos-topbar__title-row">
-          <button type="button" class="mobile-pos-back-btn" (click)="volverADetalle()">
+          <button type="button" class="mobile-pos-back-btn" (click)="volverADetalle()" aria-label="Volver al detalle de la mesa">
             <lucide-icon name="arrow-left" [size]="18"></lucide-icon>
           </button>
           <div class="mobile-pos-topbar__text">
-            <strong>Tomar Pedido · Mesa {{ mesa?.numero?.replace('M', '') || mesa?.numero }}</strong>
-            <span>{{ activeMeseroNombre() || 'Garzón de Salón' }}</span>
+            <strong>Pedido · Mesa {{ mesa?.numero?.replace('M', '') || mesa?.numero }}</strong>
+            <span>{{ activeMeseroNombre() || 'Servicio de salón' }}</span>
           </div>
-          <button type="button" class="mobile-pos-close-btn" (click)="volverADetalle()" title="Cerrar">
-            <lucide-icon name="x" [size]="18"></lucide-icon>
-          </button>
         </div>
 
         <div class="mobile-pos-tabs-switch">
@@ -292,7 +295,7 @@
             (click)="mobileCatalogTab.set('CATALOGO')"
           >
             <lucide-icon name="utensils" [size]="14"></lucide-icon>
-            <span>Carta de Platos</span>
+            <span>Productos</span>
           </button>
           <button
             type="button"
@@ -301,7 +304,7 @@
             (click)="mobileCatalogTab.set('BANDEJA')"
           >
             <lucide-icon name="receipt" [size]="14"></lucide-icon>
-            <span>Nuevos Ítems</span>
+            <span>Revisar pedido</span>
             @if (getDraftTotalCount() > 0) {
               <span class="mobile-pos-tab-badge">{{ getDraftTotalCount() }}</span>
             }
@@ -325,12 +328,21 @@
           <lucide-icon name="search" [size]="16" class="search-ico"></lucide-icon>
           <input
             type="text"
-            placeholder="Buscar por nombre o código..."
+            placeholder="Buscar plato o bebida"
+            aria-label="Buscar plato o bebida"
             [ngModel]="searchQuery()"
             (ngModelChange)="searchQuery.set($event)"
             class="search-input-modal"
           />
         </div>
+
+        @if (errorMessage()) {
+          <div class="catalog-feedback" role="alert">
+            <lucide-icon name="alert-circle" [size]="16"></lucide-icon>
+            <span>{{ errorMessage() }}</span>
+            <button type="button" (click)="errorMessage.set('')" aria-label="Cerrar aviso">×</button>
+          </div>
+        }
 
         <!-- Chips de Categorías -->
         <div class="modal-category-chips scrollbar-none">
@@ -390,7 +402,7 @@
               <!-- Info del Plato -->
               <div class="dish-card-text">
                 <strong class="dish-name-heading">{{ plato.nombre }}</strong>
-                <p class="dish-desc-text">{{ plato.descripcion || 'Especialidad tradicional de la casa.' }}</p>
+                @if (plato.descripcion) { <p class="dish-desc-text">{{ plato.descripcion }}</p> }
               </div>
 
               <!-- Footer de la Tarjeta con Precio y Botón + -->
@@ -407,12 +419,16 @@
                   [disabled]="isAgotado(plato)"
                   (click)="abrirPersonalizarPlato(plato, $event)"
                   [title]="isAgotado(plato) ? 'Plato agotado' : (plato.tieneVariantes ? 'Elegir opciones' : 'Añadir a la orden')"
+                  [attr.aria-label]="(plato.tieneVariantes ? 'Elegir presentación de ' : 'Agregar ') + plato.nombre"
                 >
                   <lucide-icon [name]="isAgotado(plato) ? 'ban' : (plato.tieneVariantes ? 'sliders-horizontal' : 'plus')" [size]="15"></lucide-icon>
                 </button>
               </div>
 
             </article>
+          }
+          @if (filteredPlatos().length === 0) {
+            <div class="catalog-empty">No encontramos productos con esos filtros. Prueba con otra búsqueda o categoría.</div>
           }
         </div>
 
@@ -422,18 +438,10 @@
             <button type="button" class="mfob-review-btn" (click)="mobileCatalogTab.set('BANDEJA')">
               <span class="mfob-count">{{ getDraftTotalCount() }}</span>
               <div class="mfob-info">
-                <strong>Ver Orden / Notas</strong>
-                <span>Bs. {{ getDraftSubtotal() | number:'1.2-2' }}</span>
+                <strong>Revisar pedido</strong>
+                <span>{{ getDraftTotalCount() }} productos · Bs. {{ getDraftSubtotal() | number:'1.2-2' }}</span>
               </div>
-            </button>
-            <button
-              type="button"
-              class="mfob-send-btn"
-              [disabled]="isSubmitting()"
-              (click)="submitComanda()"
-            >
-              <lucide-icon name="send" [size]="15"></lucide-icon>
-              <span>{{ isSubmitting() ? 'Enviando...' : 'Enviar a Cocina' }}</span>
+              <lucide-icon name="arrow-right" [size]="18"></lucide-icon>
             </button>
           </div>
         }
@@ -447,18 +455,18 @@
         <div class="tray-right-header">
           <div class="tray-title-group">
             <lucide-icon name="receipt" [size]="18" class="tray-ico-gold"></lucide-icon>
-            <h3 class="tray-main-title">Nuevos Items</h3>
+            <h3 class="tray-main-title">Pedido por enviar</h3>
             <button type="button" class="btn-mobile-add-more" (click)="mobileCatalogTab.set('CATALOGO')">
               <lucide-icon name="plus" [size]="13"></lucide-icon>
               <span>Seguir agregando</span>
             </button>
           </div>
-          <span class="tray-mesa-sub">Mesa {{ mesa?.numero?.replace('M', '') || mesa?.numero }} • Salón Principal</span>
+          <span class="tray-mesa-sub">Mesa {{ mesa?.numero?.replace('M', '') || mesa?.numero }} · Revisa cantidades y notas antes de enviar</span>
         </div>
 
         <!-- Lista de Ítems en Draft -->
         <div class="tray-draft-items-list scrollbar-custom">
-          @for (item of comandaItems(); track item.platoId) {
+          @for (item of comandaItems(); track item.platoId + ':' + (item.varianteId || '')) {
             <div class="draft-product-card">
               
               <div class="product-top-line">
@@ -472,11 +480,11 @@
 
               <div class="product-stepper-row">
                 <div class="stepper-pill">
-                  <button type="button" class="btn-step" (click)="decrementarCantidad(item)">
+                  <button type="button" class="btn-step" (click)="decrementarCantidad(item)" [attr.aria-label]="'Reducir cantidad de ' + item.nombre">
                     <lucide-icon name="minus" [size]="12"></lucide-icon>
                   </button>
                   <span class="qty-count">{{ item.cantidad }}</span>
-                  <button type="button" class="btn-step" (click)="incrementarCantidad(item)">
+                  <button type="button" class="btn-step" (click)="incrementarCantidad(item)" [attr.aria-label]="'Aumentar cantidad de ' + item.nombre">
                     <lucide-icon name="plus" [size]="12"></lucide-icon>
                   </button>
                 </div>
@@ -507,7 +515,7 @@
         <!-- Footer: Subtotal y Botón Enviar a Cocina -->
         <footer class="tray-right-footer">
           <div class="tray-subtotal-row">
-            <span class="lbl-subtotal">Subtotal Nuevos</span>
+            <span class="lbl-subtotal">Total de este envío</span>
             <strong class="val-subtotal">Bs. {{ getDraftSubtotal() | number:'1.2-2' }}</strong>
           </div>
 
@@ -551,6 +559,7 @@
       </header>
 
       <div class="customizer-body scrollbar-custom">
+        @if (errorMessage()) { <div class="catalog-feedback" role="alert"><span>{{ errorMessage() }}</span><button type="button" (click)="errorMessage.set('')" aria-label="Cerrar aviso">×</button></div> }
         <!-- Opciones de Presentación / Variantes -->
         <label class="customizer-field-label">SELECCIONA TAMAÑO O PRESENTACIÓN</label>
         <div class="variant-selection-list">
