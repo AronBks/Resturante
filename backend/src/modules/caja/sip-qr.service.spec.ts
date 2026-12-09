@@ -28,9 +28,9 @@ describe('SipQrService: confirmación de pagos', () => {
     await expect(service.verificarPagoMesa('pedido1', 2, 50, 'qr1')).rejects.toBeInstanceOf(BadRequestException);
     await expect(service.verificarPagoMesa('pedido1', 1, 51, 'qr1')).rejects.toBeInstanceOf(BadRequestException);
     await expect(service.verificarPagoMesa('pedido1', 1, 50, 'otro')).rejects.toBeInstanceOf(BadRequestException);
-    consultar.mockResolvedValueOnce({ ...(await consultar('qr1')), monto: 49 });
+    consultar.mockResolvedValueOnce({ ...(await service.consultarEstado('qr1')), monto: 49 });
     await expect(service.verificarPagoMesa('pedido1', 1, 50, 'qr1')).rejects.toBeInstanceOf(BadRequestException);
-    consultar.mockResolvedValueOnce({ ...(await consultar('qr1')), pagado: false });
+    consultar.mockResolvedValueOnce({ ...(await service.consultarEstado('qr1')), pagado: false });
     await expect(service.verificarPagoMesa('pedido1', 1, 50, 'qr1')).rejects.toBeInstanceOf(BadRequestException);
   });
   it('no interpreta una transaccion inexistente como pendiente', async () => {
