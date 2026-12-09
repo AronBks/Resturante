@@ -66,6 +66,7 @@ export class AnaliticaService {
         createdAt: {
           gte: hace24Horas,
         },
+        estadoItem: { not: 'CANCELADO' },
         pedido: {
           estado: {
             not: EstadoPedido.CANCELADO,
@@ -107,6 +108,7 @@ export class AnaliticaService {
         mesero: {
           select: { nombre: true },
         },
+        transacciones: { select: { createdAt: true }, orderBy: { createdAt: 'desc' }, take: 1 },
       },
       orderBy: {
         updatedAt: 'desc',
@@ -133,13 +135,13 @@ export class AnaliticaService {
             descripcion: `Mesa ${p.mesa.numero} cambió a POR COBRAR - Cuenta solicitada por ${p.mesero.nombre}`,
             timestamp: p.updatedAt.toISOString(),
           });
-        } else if (p.mesa.estado === EstadoMesa.LIBRE) {
+        } else if (p.transacciones.length > 0) {
           movimientos.push({
             id: `${p.id}-free`,
             mesa: p.mesa.numero,
             tipo: 'LIBERADA',
             descripcion: `Mesa ${p.mesa.numero} liberada - Pago registrado en Caja`,
-            timestamp: p.updatedAt.toISOString(),
+            timestamp: p.transacciones[0].createdAt.toISOString(),
           });
         }
       }

@@ -60,63 +60,18 @@ export class DashboardOverviewComponent implements OnInit, OnDestroy {
     return !!caja && caja.estado === 'ABIERTA';
   });
 
-  // Computed properties for occupancy distribution donut
-  mesasPorZona = computed(() => {
-    const lista = this.mesas();
-    const stats = {
-      central: { total: 0, ocupadas: 0, pct: 0 },
-      ventanales: { total: 0, ocupadas: 0, pct: 0 },
-      barra: { total: 0, ocupadas: 0, pct: 0 }
-    };
-    
-    for (const m of lista) {
-      const pos = typeof m.posicion === 'string' ? JSON.parse(m.posicion) : m.posicion;
-      const zona = pos?.zona || '';
-      const esOcupada = m.estado === 'OCUPADA' || m.estado === 'POR_COBRAR';
-      
-      if (zona === 'Zona Ventanales' || zona === 'Ventanales') {
-        stats.ventanales.total++;
-        if (esOcupada) stats.ventanales.ocupadas++;
-      } else if (zona === 'Barra' || zona === 'La Barra') {
-        stats.barra.total++;
-        if (esOcupada) stats.barra.ocupadas++;
-      } else {
-        stats.central.total++;
-        if (esOcupada) stats.central.ocupadas++;
-      }
-    }
-    
-    if (lista.length === 0) {
-      stats.central.total = 4;
-      stats.ventanales.total = 4;
-      stats.barra.total = 2;
-    }
-
-    stats.central.pct = stats.central.total > 0 ? Math.round((stats.central.ocupadas / stats.central.total) * 100) : 0;
-    stats.ventanales.pct = stats.ventanales.total > 0 ? Math.round((stats.ventanales.ocupadas / stats.ventanales.total) * 100) : 0;
-    stats.barra.pct = stats.barra.total > 0 ? Math.round((stats.barra.ocupadas / stats.barra.total) * 100) : 0;
-    
-    return stats;
-  });
-
-  donutStyle = computed(() => {
-    const stats = this.mesasPorZona();
-    const c = stats.central.ocupadas;
-    const v = stats.ventanales.ocupadas;
-    const b = stats.barra.ocupadas;
-    const total = c + v + b;
-    if (total === 0) {
-      return 'conic-gradient(rgba(255, 255, 255, 0.05) 0% 100%)';
-    }
-    const pc = Math.round((c / total) * 100);
-    const pv = Math.round((v / total) * 100);
-    
-    return `conic-gradient(
-      #eab308 0% ${pc}%, 
-      #fb7185 ${pc}% ${pc + pv}%, 
-      #38bdf8 ${pc + pv}% 100%
-    )`;
-  });
+  readonly fechaActual = signal(new Date());
+  readonly fechaLegible = computed(() => new Intl.DateTimeFormat('es-BO', { weekday: 'long', day: 'numeric', month: 'long' }).format(this.fechaActual()));
+  readonly resumenEstado = signal<'cargando' | 'listo' | 'error'>('cargando');
+  readonly mesasEstado = signal<'cargando' | 'listo' | 'error'>('cargando');
+  readonly cajaEstado = signal<'cargando' | 'listo' | 'error'>('cargando');
+  readonly puedeAbrirMesas = computed(() => ['ADMIN', 'MESERO', 'CAJERO'].includes(this.user()?.rol || ''));
+  readonly puedeAbrirCaja = computed(() => ['ADMIN', 'CAJERO'].includes(this.user()?.rol || ''));
+  readonly mesasActivas = computed(() => this.mesas().filter((mesa) => mesa.activa !== false));
+  readonly libres = computed(() => this.mesasActivas().filter((mesa) => mesa.estado === 'LIBRE').length);
+  readonly ocupadas = computed(() => this.mesasActivas().filter((mesa) => mesa.estado === 'OCUPADA').length);
+  readonly porCobrar = computed(() => this.mesasActivas().filter((mesa) => mesa.estado === 'POR_COBRAR').length);
+  private reloj?: ReturnType<typeof setInterval>;
 
   ngOnInit() {
     if (!this.authService.tienePermiso('puedeVerFinanzas')) {
@@ -138,15 +93,17 @@ export class DashboardOverviewComponent implements OnInit, OnDestroy {
     this.cargarMesas();
     this.cargarCajaActiva();
     this.suscribirAActualizaciones();
+    this.reloj = setInterval(() => this.fechaActual.set(new Date()), 60000);
   }
 
   ngOnDestroy() {
     this.subs.forEach((s) => s.unsubscribe());
+    if (this.reloj) clearInterval(this.reloj);
   }
 
   getSaludo(): string {
     const hora = new Date().getHours();
-    const nombre = this.user()?.nombre || 'Dumar Foronda Heredia';
+    const nombre = this.user()?.nombre?.split(' ')[0] || 'equipo';
     if (hora >= 6 && hora < 12) {
       return `¡Buen día, ${nombre}!`;
     } else if (hora >= 12 && hora < 19) {
@@ -176,10 +133,12 @@ export class DashboardOverviewComponent implements OnInit, OnDestroy {
     this.http.get<any>(`${this.baseUrl}/caja/resumen-activa`).subscribe({
       next: (res) => {
         this.cajaActiva.set(res.data || null);
+        this.cajaEstado.set('listo');
       },
       error: (err) => {
         console.error('Error cargando caja activa', err);
         this.cajaActiva.set(null);
+        this.cajaEstado.set('error');
       }
     });
   }
@@ -188,6 +147,7 @@ export class DashboardOverviewComponent implements OnInit, OnDestroy {
     this.http.get<any>(`${this.baseUrl}/analitica/resumen-hoy`).subscribe({
       next: (res) => {
         const data = res.data || {};
+        this.resumenEstado.set('listo');
         if (data.kpis) {
           this.totalRecaudado.set(Number(data.kpis.totalRecaudado));
           this.ocupacionActual.set(data.kpis.ocupacionActual);
@@ -199,7 +159,7 @@ export class DashboardOverviewComponent implements OnInit, OnDestroy {
           this.movimientos.set(data.movimientos);
         }
       },
-      error: (err) => console.error('Error cargando analíticas de hoy', err)
+      error: (err) => { console.error('Error cargando analíticas de hoy', err); this.resumenEstado.set('error'); }
     });
   }
 
@@ -207,8 +167,9 @@ export class DashboardOverviewComponent implements OnInit, OnDestroy {
     this.http.get<any>(`${this.baseUrl}/mesas`).subscribe({
       next: (res) => {
         this.mesas.set(res.data || []);
+        this.mesasEstado.set('listo');
       },
-      error: (err) => console.error('Error cargando mesas para gráfico', err)
+      error: (err) => { console.error('Error cargando mesas', err); this.mesasEstado.set('error'); }
     });
   }
 
@@ -217,7 +178,7 @@ export class DashboardOverviewComponent implements OnInit, OnDestroy {
   }
 
   navegarACaja() {
-    this.router.navigate(['/dashboard/caja']);
+    this.router.navigate(['/dashboard/control-caja']);
   }
 
   navegarACarta() {

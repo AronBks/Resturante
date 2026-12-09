@@ -1,243 +1,72 @@
 <div class="overview-container">
-  <!-- Welcome Banner -->
-  <div class="welcome-banner glass-panel animate-in">
-    <div class="welcome-text">
-      <h1 class="font-playfair">{{ getSaludo() }}</h1>
-      <p class="subtitle">Panel operativo de <strong class="brand-gold">Peña Tukuypaj</strong> — Estado del día en tiempo real.</p>
+  <header class="dashboard-intro">
+    <div>
+      <span class="eyebrow"><span class="intro-dot"></span> RESUMEN OPERATIVO</span>
+      <h1>{{ getSaludo() }}</h1>
+      <p>Una mirada a lo que sucede en tu restaurante.</p>
     </div>
-    <div class="turno-badge" [class.cerrado]="!isCajaAbierta()">
-      <span class="turno-dot" [class.active-pulse]="isCajaAbierta()" [class.cerrado]="!isCajaAbierta()"></span>
-      {{ isCajaAbierta() ? 'TURNO ACTIVO' : 'TURNO CERRADO' }}
-    </div>
+    <div class="intro-date"><lucide-icon name="clock" class="icon-sm"></lucide-icon><div><span>{{ fechaLegible() }}</span><strong>{{ fechaActual() | date:'HH:mm' }}</strong></div></div>
+  </header>
+
+  <div class="data-warning" *ngIf="resumenEstado() === 'error' || mesasEstado() === 'error' || cajaEstado() === 'error'" role="alert">
+    Algunos datos no est&aacute;n disponibles. Revisa la conexi&oacute;n y vuelve a intentar.
+    <button type="button" (click)="cargarResumenHoy(); cargarMesas(); cargarCajaActiva()">Reintentar</button>
   </div>
 
-  <!-- KPI Cards Grid -->
-  <div class="kpi-grid">
-    
-    <!-- KPI 1: Total Recaudado -->
-    <div class="kpi-card glass-panel glass-panel-hover animate-in" 
-         [class.pulse-update]="flashRecaudado()"
-         style="animation-delay: 0.05s">
-      <div class="kpi-icon gold">
-        <lucide-icon name="wallet" class="icon-md"></lucide-icon>
-      </div>
-      <div class="kpi-data">
-        <h3 class="font-playfair">Bs. {{ totalRecaudado() | number:'1.2-2' }}</h3>
-        <p>Total Recaudado del Día</p>
-      </div>
-    </div>
+  <section class="overview-kpis" aria-label="Indicadores principales">
+    <article class="metric-card metric-sales" [class.pulse-update]="flashRecaudado()">
+      <div class="metric-top"><span class="metric-icon"><lucide-icon name="wallet" class="icon-sm"></lucide-icon></span><span class="metric-index">01 / VENTAS</span></div>
+      <span class="metric-label">Total recaudado</span>
+      <strong class="metric-value">{{ resumenEstado() === 'listo' ? 'Bs. ' + (totalRecaudado() | number:'1.2-2') : '&mdash;' }}</strong>
+      <span class="metric-note">&Uacute;ltimas 24 h y caja abierta</span>
+    </article>
+    <button type="button" class="metric-card metric-button" (click)="navegarAMesas()" [disabled]="!puedeAbrirMesas()" [class.pulse-update]="flashOcupacion()">
+      <div class="metric-top"><span class="metric-icon"><lucide-icon name="layout-grid" class="icon-sm"></lucide-icon></span><lucide-icon name="chevron-right" class="metric-arrow"></lucide-icon></div>
+      <span class="metric-label">Mesas ocupadas</span>
+      <strong class="metric-value">{{ mesasEstado() === 'listo' ? ocupadas() + porCobrar() : '&mdash;' }} <small>/ {{ mesasEstado() === 'listo' ? mesasActivas().length : '&mdash;' }}</small></strong>
+      <span class="metric-note">{{ mesasEstado() === 'listo' ? ocupacionPorcentaje() + '% de ocupaci&oacute;n' : 'Informaci&oacute;n no disponible' }}</span>
+    </button>
+    <button type="button" class="metric-card metric-button" (click)="toggleDrawer()" [class.pulse-update]="flashComandas()">
+      <div class="metric-top"><span class="metric-icon"><lucide-icon name="flame" class="icon-sm"></lucide-icon></span><lucide-icon name="chevron-right" class="metric-arrow"></lucide-icon></div>
+      <span class="metric-label">Comandas activas</span>
+      <strong class="metric-value">{{ resumenEstado() === 'listo' ? comandasActivas() : '&mdash;' }}</strong>
+      <span class="metric-note">Abiertas, en cocina o listas</span>
+    </button>
+    <article class="metric-card">
+      <div class="metric-top"><span class="metric-icon"><lucide-icon name="utensils-crossed" class="icon-sm"></lucide-icon></span><span class="metric-index">&Uacute;LTIMAS 24 H</span></div>
+      <span class="metric-label">Plato m&aacute;s pedido</span>
+      <strong class="metric-value metric-dish">{{ resumenEstado() === 'listo' ? (platoEstrella() === 'Ninguno' ? 'Sin pedidos' : platoEstrella()) : '&mdash;' }}</strong>
+      <span class="metric-note">Seg&uacute;n comandas registradas</span>
+    </article>
+  </section>
 
-    <!-- KPI 2: Ocupación del Salón -->
-    <div class="kpi-card glass-panel glass-panel-hover interactive-card animate-in" 
-         [class.pulse-update]="flashOcupacion()"
-         (click)="navegarAMesas()"
-         style="animation-delay: 0.1s">
-      <div class="kpi-icon gold">
-        <lucide-icon name="layout-grid" class="icon-md"></lucide-icon>
-      </div>
-      <div class="kpi-data">
-        <h3 class="font-playfair">{{ ocupacionActual() }}</h3>
-        <p>Ocupación del Salón</p>
-        <div class="occupancy-bar">
-          <div class="occupancy-fill" [style.width.%]="ocupacionPorcentaje()"></div>
+  <div class="dashboard-grid">
+    <section class="dashboard-panel activity-panel">
+      <div class="panel-heading"><div><span class="section-kicker">SEGUIMIENTO</span><h2>Actividad reciente</h2><p>Movimientos registrados en el sal&oacute;n.</p></div><span class="period-pill">&Uacute;ltimas 24 h</span></div>
+      <div class="activity-list" *ngIf="resumenEstado() === 'listo' && movimientos().length; else sinActividad">
+        <div class="activity-row" *ngFor="let item of movimientos()">
+          <span class="activity-indicator" [class.collect]="item.tipo === 'POR_COBRAR'" [class.free]="item.tipo === 'LIBERADA'"><lucide-icon [name]="item.tipo === 'LIBERADA' ? 'check' : item.tipo === 'POR_COBRAR' ? 'receipt' : 'utensils-crossed'" class="icon-sm"></lucide-icon></span>
+          <div class="activity-copy"><span class="activity-kind">{{ item.tipo === 'POR_COBRAR' ? 'CUENTA SOLICITADA' : item.tipo === 'LIBERADA' ? 'MESA LIBERADA' : 'COMANDA ACTIVA' }}</span><strong>{{ item.descripcion }}</strong></div>
+          <time class="activity-time">{{ formatRelativeTime(item.timestamp) }}</time>
         </div>
       </div>
-      <div class="card-action-indicator">
-        <lucide-icon name="chevron-right" class="icon-xs"></lucide-icon>
-      </div>
-    </div>
+      <ng-template #sinActividad><div class="empty-state"><span class="empty-icon"><lucide-icon name="clock" class="icon-md"></lucide-icon></span><strong>{{ resumenEstado() === 'error' ? 'No se pudo cargar la actividad' : resumenEstado() === 'cargando' ? 'Cargando actividad...' : 'Sin movimientos recientes' }}</strong><p>Los movimientos del sal&oacute;n aparecer&aacute;n aqu&iacute;.</p></div></ng-template>
+    </section>
 
-    <!-- KPI 3: Comandas Activas -->
-    <div class="kpi-card glass-panel glass-panel-hover interactive-card animate-in" 
-         [class.pulse-update]="flashComandas()"
-         (click)="toggleDrawer()"
-         style="animation-delay: 0.15s">
-      <div class="kpi-icon gold">
-        <lucide-icon name="flame" class="icon-md"></lucide-icon>
-      </div>
-      <div class="kpi-data">
-        <h3 class="font-playfair">{{ comandasActivas() }} <span class="unit">Comandas</span></h3>
-        <p>Pedidos en Espera / Cocina</p>
-      </div>
-      <div class="card-action-indicator">
-        <lucide-icon name="chevron-right" class="icon-xs"></lucide-icon>
-      </div>
-    </div>
-
-    <!-- KPI 4: Plato Estrella -->
-    <div class="kpi-card glass-panel glass-panel-hover animate-in" 
-         [class.pulse-update]="flashPlato()"
-         style="animation-delay: 0.2s">
-      <div class="kpi-icon green">
-        <lucide-icon name="utensils-crossed" class="icon-md"></lucide-icon>
-      </div>
-      <div class="kpi-data">
-        <h3 class="font-playfair top-dish-name">{{ platoEstrella() }}</h3>
-        <p>(1 uds) Plato Estrella (Últimas 24h)</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- Bottom Row: Live Feed / Donut Chart and System Status -->
-  <div class="stats-row">
-    <!-- Live Feed of Activity & Donut Chart -->
-    <div class="stat-card glass-panel feed-card animate-in" style="animation-delay: 0.25s">
-      <div class="feed-split-container">
-        
-        <!-- Columna Izquierda: Live Feed (60%) -->
-        <div class="feed-left-col">
-          <div class="stat-header">
-            <div class="title-with-pulse">
-              <span class="live-dot animate-pulse"></span>
-              <h2>ÚLTIMOS MOVIMIENTOS EN EL SALÓN</h2>
-            </div>
-          </div>
-
-          <div class="live-feed-list scrollbar-custom">
-            <div *ngFor="let item of movimientos()" class="feed-item animate-in">
-              <div class="feed-badge-wrapper">
-                <span class="feed-badge" [ngClass]="item.tipo?.toLowerCase()">
-                  {{ item.tipo === 'ABIERTO' ? 'ABIERTA' : item.tipo === 'POR_COBRAR' ? 'POR COBRAR' : 'LIBRE' }}
-                </span>
-              </div>
-              
-              <div class="feed-desc">
-                {{ item.descripcion }}
-              </div>
-
-              <div class="feed-time">
-                {{ formatRelativeTime(item.timestamp) }}
-              </div>
-            </div>
-
-            <!-- Empty feed placeholder box -->
-            <div class="empty-feed-placeholder">
-              <p>No hay más movimientos recientes</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Columna Derecha: Donut Chart de Ocupación por Zonas (40%) -->
-        <div class="feed-right-col">
-          <div class="stat-header">
-            <h2>OCUPACIÓN POR ZONAS</h2>
-          </div>
-          <div class="donut-chart-section">
-            <div class="donut-chart-wrapper">
-              <div class="donut-chart" [style.background]="donutStyle()"></div>
-              <div class="donut-hole">
-                <span class="donut-num font-playfair">{{ ocupacionPorcentaje() }}%</span>
-                <span class="donut-lbl">OCUPADO</span>
-              </div>
-            </div>
-            <div class="donut-legend">
-              <div class="legend-item">
-                <span class="legend-dot central"></span>
-                <div class="legend-text">
-                  <span class="legend-name">Zona Central</span>
-                  <strong>{{ mesasPorZona().central.ocupadas }} / {{ mesasPorZona().central.total }} mesas</strong>
-                </div>
-              </div>
-              <div class="legend-item">
-                <span class="legend-dot ventanales"></span>
-                <div class="legend-text">
-                  <span class="legend-name">Ventanales</span>
-                  <strong>{{ mesasPorZona().ventanales.ocupadas }} / {{ mesasPorZona().ventanales.total }} mesas</strong>
-                </div>
-              </div>
-              <div class="legend-item">
-                <span class="legend-dot barra"></span>
-                <div class="legend-text">
-                  <span class="legend-name">La Barra</span>
-                  <strong>{{ mesasPorZona().barra.ocupadas }} / {{ mesasPorZona().barra.total }} mesas</strong>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        
-      </div>
-    </div>
-
-    <!-- Executive Operations & Session Details Card -->
-    <div class="stat-card glass-panel status-card animate-in" style="animation-delay: 0.3s">
-      <!-- Top Half: Control Operativo -->
-      <div class="stat-header">
-        <h2>CONTROL OPERATIVO DEL SALÓN</h2>
-      </div>
-      <div class="system-status">
-        <div class="status-row">
-          <span>Apertura de Turno</span>
-          @if (isCajaAbierta()) {
-            <div class="status-badge online">
-              <span class="pulse-mini active-pulse"></span>
-              ACTIVO
-            </div>
-          } @else {
-            <div class="status-badge offline">
-              <span class="pulse-mini"></span>
-              CERRADO
-            </div>
-          }
-        </div>
-        <div class="status-row">
-          <span>Estado de Caja</span>
-          @if (isCajaAbierta()) {
-            <div class="status-badge online">
-              <span class="pulse-mini active-pulse"></span>
-              ABIERTA / REGISTRANDO
-            </div>
-          } @else {
-            <div class="status-badge offline">
-              <span class="pulse-mini"></span>
-              SIN CAJA ACTIVA
-            </div>
-          }
-        </div>
-        <div class="status-row">
-          <span>Asistente "Tukuy IA"</span>
-          <div class="status-badge online gold-badge">
-            <span class="pulse-mini active-pulse"></span>
-            EN LÍNEA
-          </div>
-        </div>
-      </div>
-
-      <!-- Middle: Accesos Rápidos de Gestión -->
-      <div class="quick-actions-section">
-        <div class="stat-header">
-          <h2>ACCESOS RÁPIDOS</h2>
-        </div>
-        <div class="quick-actions-grid">
-          <button class="quick-action-btn" (click)="navegarAMesas()" id="btn-quick-mesas">
-            <lucide-icon name="layout-grid" class="icon-sm"></lucide-icon>
-            <span>Ver Mesas</span>
-          </button>
-          <button class="quick-action-btn" (click)="navegarACaja()" id="btn-quick-caja">
-            <lucide-icon name="wallet" class="icon-sm"></lucide-icon>
-            <span>Arqueo Caja</span>
-          </button>
-          <button class="quick-action-btn" (click)="navegarACarta()" id="btn-quick-carta">
-            <lucide-icon name="book-open" class="icon-sm"></lucide-icon>
-            <span>Nuestra Carta</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Bottom Half: Detalles de la sesión -->
-      <div class="turn-details-section">
-        <div class="stat-header">
-          <h2>DETALLES DE LA SESIÓN</h2>
-        </div>
-        <div class="session-detail-item">
-          <span class="lbl">Operador:</span>
-          <span class="val">{{ user()?.nombre || 'Dumar Foronda Heredia' }}</span>
-        </div>
-        <div class="session-detail-item">
-          <span class="lbl">Rol Asignado:</span>
-          <span class="val role-tag">{{ user()?.rol || 'ADMIN' }}</span>
-        </div>
-      </div>
+    <div class="side-stack">
+      <section class="dashboard-panel room-panel">
+        <div class="panel-heading compact"><div><span class="section-kicker">EN ESTE MOMENTO</span><h2>Estado de mesas</h2></div><button *ngIf="puedeAbrirMesas()" class="text-link" type="button" (click)="navegarAMesas()">Ver sal&oacute;n <span>&rarr;</span></button></div>
+        <ng-container *ngIf="mesasEstado() === 'listo'; else mesasNoDisponibles">
+          <div class="room-summary"><strong>{{ mesasActivas().length }}</strong><span>mesas activas<br><small>en el restaurante</small></span></div>
+          <div class="room-bar" *ngIf="mesasActivas().length"><span class="bar-free" [style.width.%]="libres() / mesasActivas().length * 100"></span><span class="bar-busy" [style.width.%]="ocupadas() / mesasActivas().length * 100"></span><span class="bar-due" [style.width.%]="porCobrar() / mesasActivas().length * 100"></span></div>
+          <div class="room-legend"><div><i class="legend-free"></i><span>Libres</span><strong>{{ libres() }}</strong></div><div><i class="legend-busy"></i><span>Ocupadas</span><strong>{{ ocupadas() }}</strong></div><div><i class="legend-due"></i><span>Por cobrar</span><strong>{{ porCobrar() }}</strong></div></div>
+        </ng-container>
+        <ng-template #mesasNoDisponibles><p class="unavailable">{{ mesasEstado() === 'cargando' ? 'Cargando mesas...' : 'No se pudo consultar las mesas.' }}</p></ng-template>
+      </section>
+      <section class="dashboard-panel action-panel">
+        <div class="panel-heading compact"><div><span class="section-kicker">GESTI&Oacute;N</span><h2>Accesos r&aacute;pidos</h2></div></div>
+        <div class="action-list"><button *ngIf="puedeAbrirMesas()" type="button" (click)="navegarAMesas()"><span class="action-icon"><lucide-icon name="layout-grid" class="icon-sm"></lucide-icon></span><span><strong>Sal&oacute;n y mesas</strong><small>Consulta el estado del sal&oacute;n</small></span><b>&rarr;</b></button><button *ngIf="puedeAbrirCaja()" type="button" (click)="navegarACaja()"><span class="action-icon"><lucide-icon name="wallet" class="icon-sm"></lucide-icon></span><span><strong>Control de caja</strong><small>{{ cajaEstado() === 'error' ? 'Estado no disponible' : cajaEstado() === 'cargando' ? 'Consultando estado' : isCajaAbierta() ? 'Caja abierta' : 'Sin caja abierta' }}</small></span><b>&rarr;</b></button><button type="button" (click)="navegarACarta()"><span class="action-icon"><lucide-icon name="book-open" class="icon-sm"></lucide-icon></span><span><strong>Carta y platos</strong><small>Consulta la oferta del d&iacute;a</small></span><b>&rarr;</b></button></div>
+      </section>
     </div>
   </div>
 
@@ -351,4 +180,3 @@
     </div>
   </div>
 </div>
-
