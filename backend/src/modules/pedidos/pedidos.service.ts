@@ -387,7 +387,7 @@ export class PedidosService {
   }
 
   /**
-   * Notificación rápida del comensal indicando que pagará en efectivo y con qué billete.
+   * Notificación del comensal indicando el monto total que entregará en efectivo.
    * Calcula el cambio exacto para que el garzón acuda con el dinero exacto en un solo viaje.
    */
   async notificarPagoEfectivo(mesaNumero: string, montoPagaCon: number) {
@@ -416,6 +416,11 @@ export class PedidosService {
       throw new BadRequestException(`No hay comanda activa para la Mesa ${mesaNumero}`);
     }
 
+    if (typeof montoPagaCon !== 'number' || !Number.isFinite(montoPagaCon) ||
+        montoPagaCon < Number(pedido.total) || montoPagaCon > 99999999.99 || Math.abs(montoPagaCon * 100 - Math.round(montoPagaCon * 100)) > 1e-7) {
+      throw new BadRequestException('El monto en efectivo debe ser igual o mayor al total de la cuenta.');
+    }
+
     await (this.prisma.pedido as any).update({
       where: { id: pedido.id },
       data: {
@@ -425,7 +430,7 @@ export class PedidosService {
     });
 
     const total = Number(pedido.total);
-    const cambio = Math.max(0, montoPagaCon - total);
+    const cambio = Math.max(0, Math.round((montoPagaCon - total) * 100) / 100);
     const motivo = `💵 Mesa ${mesa.numero} paga en EFECTIVO con Bs. ${montoPagaCon} — Llevar Bs. ${cambio.toFixed(2)} de cambio`;
 
     await this.registrarLlamadaMesero(mesa.numero, motivo, mesa.id);

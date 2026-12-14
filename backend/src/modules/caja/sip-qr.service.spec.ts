@@ -42,7 +42,7 @@ describe('SipQrService: confirmación de pagos', () => {
     await expect(service.consultarEstado('qr-inexistente')).rejects.toBeInstanceOf(BadGatewayException);
   });
   it('no vuelve a solicitar un QR cuando ya existe una reserva con el mismo alias', async () => {
-    const tx = { $executeRaw: jest.fn(), $queryRaw: jest.fn().mockResolvedValue([{ alias: 'QRIGUAL', datos: null }]) };
+    const tx = { transaccion: { findFirst: jest.fn().mockResolvedValue(null) }, $executeRaw: jest.fn(), $queryRaw: jest.fn().mockResolvedValue([{ alias: 'QRIGUAL', datos: null }]) };
     const db = { mesa: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) },
       pedido: { findFirst: jest.fn().mockResolvedValue({ id: 'pedido1', total: 50 }) },
       $transaction: (fn: (tx: unknown) => unknown) => fn(tx) };
@@ -51,5 +51,43 @@ describe('SipQrService: confirmación de pagos', () => {
     const bank = jest.spyOn(service as any, 'postAutenticado');
     await expect(service.generarQr({ mesaNumero: 'M01', monto: 50 })).rejects.toThrow();
     expect(bank).not.toHaveBeenCalled();
+  });
+  it('no solicita un QR si el pedido fue cobrado mientras esperaba el bloqueo', async () => {
+    const tx = { transaccion: { findFirst: jest.fn().mockResolvedValue({ id: 'cobro1' }) }, $executeRaw: jest.fn(), $queryRaw: jest.fn() };
+    const db = { mesa: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) }, pedido: { findFirst: jest.fn().mockResolvedValue({ id: 'pedido1', total: 50 }) }, $transaction: (fn: any) => fn(tx) };
+    const service = new SipQrService(config(), db as any);
+    const bank = jest.spyOn(service as any, 'postAutenticado');
+    await expect(service.generarQr({ mesaNumero: 'M01', monto: 50 })).rejects.toThrow('ya fue cobrada');
+    expect(bank).not.toHaveBeenCalled();
+  });
+
+  it('reutiliza el QR de la cuenta sin solicitar otro al banco', async () => {
+    const previo = { alias: 'QR1', monto: 80, estado: 'PENDIENTE', imagenQr: 'data:image/png;base64,AA' };
+    const tx = { transaccion: { findFirst: jest.fn().mockResolvedValue(null) }, $executeRaw: jest.fn(), $queryRaw: jest.fn().mockResolvedValue([{ alias: 'QR1', datos: previo }]) };
+    const db = { mesa: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) }, pedido: { findFirst: jest.fn().mockResolvedValue({ id: 'pedido1', total: 80 }) }, $transaction: (fn: any) => fn(tx) };
+    const service = new SipQrService(config(), db as any);
+    jest.spyOn(service, 'consultarEstado').mockResolvedValue({ alias: 'QR1', estadoActual: 'PENDIENTE', monto: 80, moneda: 'BOB', pagado: false, fechaProcesamiento: null, fechaRegistro: null, cuentaCliente: null, nombreCliente: null, documentoCliente: null, numeroOrdenOriginante: null, idQr: null });
+    const bank = jest.spyOn(service as any, 'postAutenticado');
+    expect((await service.generarQr({ mesaNumero: 'M01', monto: 80 })).alias).toBe('QR1');
+    expect((await service.generarQr({ mesaNumero: 'M01', monto: 80 })).alias).toBe('QR1');
+    expect(bank).not.toHaveBeenCalled();
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+  });
+
+  it('bloquea el QR anterior si cambió el total de la cuenta', async () => {
+    const tx = { transaccion: { findFirst: jest.fn().mockResolvedValue(null) }, $executeRaw: jest.fn(), $queryRaw: jest.fn().mockResolvedValue([{ alias: 'QR1', datos: { alias: 'QR1', monto: 80 } }]) };
+    const db = { mesa: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) }, pedido: { findFirst: jest.fn().mockResolvedValue({ id: 'pedido1', total: 100 }) }, $transaction: (fn: any) => fn(tx) };
+    const service = new SipQrService(config(), db as any);
+    const bank = jest.spyOn(service as any, 'postAutenticado');
+    await expect(service.generarQr({ mesaNumero: 'M01', monto: 100 })).rejects.toThrow('total de la cuenta cambió');
+    expect(bank).not.toHaveBeenCalled();
+  });
+
+  it('conserva el mismo QR con estado desconocido si falla la consulta al banco', async () => {
+    const tx = { transaccion: { findFirst: jest.fn().mockResolvedValue(null) }, $executeRaw: jest.fn(), $queryRaw: jest.fn().mockResolvedValue([{ alias: 'QR1', datos: { alias: 'QR1', monto: 80 } }]) };
+    const db = { mesa: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) }, pedido: { findFirst: jest.fn().mockResolvedValue({ id: 'pedido1', total: 80 }) }, $transaction: (fn: any) => fn(tx) };
+    const service = new SipQrService(config(), db as any);
+    jest.spyOn(service, 'consultarEstado').mockRejectedValue(new Error('sin conexión'));
+    expect(await service.generarQr({ mesaNumero: 'M01', monto: 80 })).toEqual(expect.objectContaining({ alias: 'QR1', estado: 'DESCONOCIDO', pagado: false }));
   });
 });

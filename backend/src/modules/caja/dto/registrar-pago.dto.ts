@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsEnum,
   Min,
+  Max,
 } from 'class-validator';
 
 export enum MetodoPagoDto {
@@ -23,8 +24,9 @@ export class RegistrarPagoDto {
   @IsNotEmpty()
   metodoPago: MetodoPagoDto;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
+  @Max(99999999.99)
   montoRecibido: number;
 
   @IsString()
@@ -38,4 +40,5 @@ export class RegistrarPagoDto {
   @IsString()
   @IsOptional()
   razonSocial?: string;
+
 }

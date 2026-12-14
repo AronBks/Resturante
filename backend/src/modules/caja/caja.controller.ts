@@ -29,12 +29,13 @@ export class CajaController {
   @Roles('ADMIN', 'CAJERO')
   async registrarPago(
     @CurrentUser('id') cajeroId: string,
+    @CurrentUser('rol') rol: string,
     @Body() dto: RegistrarPagoDto,
   ) {
     this.logger.log(
       `💳 Procesando pago: Pedido ${dto.pedidoId} | Método: ${dto.metodoPago}`,
     );
-    return this.cajaService.registrarPago(cajeroId, dto);
+    return this.cajaService.registrarPago(cajeroId, dto, rol);
   }
 
   /**

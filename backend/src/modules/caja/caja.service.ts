@@ -42,7 +42,7 @@ export class CajaService {
    * 6. Libera mesa a LIBRE
    * 7. Emite WebSocket events
    */
-  async registrarPago(cajeroId: string, dto: RegistrarPagoDto) {
+  async registrarPago(cajeroId: string, dto: RegistrarPagoDto, rol?: string) {
     const { pedidoId, metodoPago, montoRecibido, nit, razonSocial } = dto;
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -70,6 +70,17 @@ export class CajaService {
       }
       if (metodoPago === 'EFECTIVO' && montoRecibido < Number(pedido.total)) {
         throw new BadRequestException('El monto recibido es insuficiente.');
+      }
+      if (metodoPago !== 'QR') {
+        const qrExistente = await tx.$queryRaw<Array<{ alias: string }>>`SELECT alias FROM qr_pagos WHERE pedido_id = ${pedidoId}::uuid`;
+        if (qrExistente.length) {
+          await tx.auditoriaEvento.create({ data: {
+            tipoEvento: 'CAMBIO_METODO_CON_QR', mesaId: pedido.mesaId, mesaNumero: pedido.mesa.numero,
+            usuarioId: cajeroId, rolUsuario: rol || null,
+            descripcion: 'Se registró el cobro por otro método con un QR anterior asociado.',
+            metadata: { pedidoId, alias: qrExistente[0].alias, metodoPago, montoRecibido, estadoQr: 'NO_CONSULTADO' },
+          } });
+        }
       }
       if (metodoPago === 'QR') {
         if (!dto.aliasQr) throw new BadRequestException('Falta el identificador del QR.');
@@ -111,7 +122,7 @@ export class CajaService {
       const totalFinal = subtotal;
       const cambio =
         metodoPago === 'EFECTIVO'
-          ? Math.max(0, montoRecibido - totalFinal)
+          ? Number(new Prisma.Decimal(montoRecibido).minus(pedido.total).toDecimalPlaces(2))
           : 0;
 
       // ── 4. Crear registro de Transaccion ──
@@ -223,6 +234,8 @@ export class CajaService {
         nroRecibo: result.nroRecibo,
         total: result.total,
         metodoPago: result.metodoPago,
+        montoRecibido: result.montoRecibido,
+        cambio: result.cambio,
         canalOrigen: result.canalOrigen,
         cajero: result.cajero.nombre,
         mesero: result.mesero.nombre,

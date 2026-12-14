@@ -259,6 +259,8 @@ export class SipQrService {
     const nuevoAlias = this.construirAlias(undefined, params.mesaNumero);
     const registro = await this.prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${pedido.id}))`;
+      const yaCobrado = await tx.transaccion.findFirst({ where: { pedidoId: pedido.id }, select: { id: true } });
+      if (yaCobrado) throw new BadRequestException('La cuenta ya fue cobrada; no se generará otro QR.');
       const existentes = await tx.$queryRaw<Array<{ alias: string; datos: SipQrGenerado | null }>>`
         SELECT alias, datos FROM qr_pagos WHERE pedido_id = ${pedido.id}::uuid`;
       if (existentes.length) return { ...existentes[0], creado: false };
@@ -268,13 +270,16 @@ export class SipQrService {
     if (!registro.creado) {
       if (!registro.datos) throw new ServiceUnavailableException('El QR está en proceso o requiere revisión en caja; no genere otro pago.');
       const previo = registro.datos;
+      if (!Number.isFinite(Number(previo.monto)) || Math.abs(Number(previo.monto) - montoRedondeado) >= 0.01) {
+        throw new BadRequestException('El total de la cuenta cambió y existe un QR anterior. Solicita asistencia en caja antes de pagar.');
+      }
       let estado: SipEstadoTransaccion;
       try {
         estado = await this.consultarEstado(registro.alias);
       } catch (error) {
         // Conservar el mismo QR ante un error de consulta; nunca generar otro.
         this.logger.warn(`No se pudo verificar el QR ${registro.alias}: ${error}`);
-        return { ...previo, estado: 'PENDIENTE', pagado: false };
+        return { ...previo, estado: 'DESCONOCIDO', pagado: false };
       }
       const actualizado = { ...previo, estado: estado.estadoActual, pagado: estado.pagado, nombreCliente: estado.nombreCliente, numeroOrdenOriginante: estado.numeroOrdenOriginante, fechaProcesamiento: estado.fechaProcesamiento };
       this.qrActivosPorMesa.set(mesaKey, actualizado);
