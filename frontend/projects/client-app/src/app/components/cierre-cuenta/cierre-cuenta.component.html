@@ -113,21 +113,22 @@
   @if (pantallaActual() === 'cuenta-entregada') {
 
     <!-- Header -->
-    <header class="cierre-header">
+    <header class="cierre-header payment-header">
       <div class="header-brand">
         <h1>Tukuypaj</h1>
       </div>
+      <span class="payment-table">Mesa {{ mesaNumero() }}</span>
     </header>
 
     <!-- Cuerpo con scroll -->
-    <div class="cierre-body">
+    <div class="cierre-body payment-body">
 
       <!-- Alerta Destacada: Cuenta Entregada -->
       <div class="cuenta-entregada-banner">
         <lucide-icon name="check-circle" [size]="22" class="text-gold"></lucide-icon>
         <div class="banner-text">
-          <strong>¡Tu cuenta ha sido entregada!</strong>
-          <span>Elige a continuación cómo deseas realizar el pago.</span>
+          <strong>Tu cuenta está lista</strong>
+          <span>Elige cómo deseas pagar.</span>
         </div>
       </div>
 
@@ -135,7 +136,7 @@
       <section class="resumen-pedido-card" id="resumen-card">
         <div class="resumen-card__bg-overlay"></div>
         <div class="resumen-card__content">
-          <h3 class="resumen-card__title">Detalle de la Cuenta</h3>
+          <div class="payment-summary-heading"><div><span class="payment-eyebrow">TU CONSUMO</span><h3 class="resumen-card__title">Detalle de tu cuenta</h3></div><lucide-icon name="receipt" [size]="19"></lucide-icon></div>
 
           <div class="resumen-items">
             @if (pedido(); as p) {
@@ -163,35 +164,38 @@
       <!-- Total a Cancelar -->
       <section class="total-cancelar-card">
         <div class="total-pagar-row">
-          <span class="total-pagar-label">Total a Cancelar:</span>
+          <span class="total-pagar-label">Total a pagar</span>
           <strong class="total-pagar-amount">Bs. {{ subtotal() | number:'1.2-2' }}</strong>
         </div>
       </section>
 
       <!-- Selector de Método de Pago -->
       <section class="metodo-pago-section">
-        <h4 class="section-label">MÉTODO DE PAGO</h4>
+        <h4 class="section-label">¿Cómo deseas pagar?</h4>
         <div class="metodo-pago-grid">
           <button
             class="metodo-btn"
             [class.active]="metodoPago() === 'efectivo'"
+            [disabled]="cargandoQrSip() || !!qrSipData()"
+            [attr.aria-pressed]="metodoPago() === 'efectivo'"
             (click)="seleccionarMetodo('efectivo')"
             id="btn-efectivo"
           >
             <lucide-icon name="banknote" [size]="26" class="metodo-icon"></lucide-icon>
             <span class="metodo-name">Efectivo</span>
-            <span class="metodo-desc">Pago presencial al garzón</span>
+            <span class="metodo-desc">Entrega al personal</span>
           </button>
 
           <button
             class="metodo-btn"
             [class.active]="metodoPago() === 'qr'"
+            [attr.aria-pressed]="metodoPago() === 'qr'"
             (click)="seleccionarMetodo('qr')"
             id="btn-qr"
           >
             <lucide-icon name="qr-code" [size]="26" class="metodo-icon"></lucide-icon>
             <span class="metodo-name">Pago QR</span>
-            <span class="metodo-desc">Transferencia Simple móvil</span>
+            <span class="metodo-desc">Desde tu banco</span>
           </button>
         </div>
       </section>
@@ -203,9 +207,7 @@
             <lucide-icon name="coins" [size]="18" class="text-gold"></lucide-icon>
             <h4>¿Con cuánto vas a pagar?</h4>
           </div>
-          <p class="efectivo-help">
-            Indica tu billete para que tu garzón traiga tu cambio exacto en un solo viaje:
-          </p>
+          <p class="efectivo-help">Indica el monto total que entregarás, aunque uses varios billetes o monedas. Así el personal podrá preparar tu cambio.</p>
 
           <div class="billetes-grid">
             <!-- Monto Exacto -->
@@ -213,134 +215,100 @@
               type="button"
               class="billete-chip"
               [class.active]="opcionEfectivoSeleccionada() === 'exacto'"
+              [attr.aria-pressed]="opcionEfectivoSeleccionada() === 'exacto'"
               (click)="seleccionarOpcionEfectivo('exacto')"
             >
-              <span>Monto Exacto</span>
+              <span>Monto exacto</span>
               <small>Bs. {{ totalConPropina() | number:'1.2-2' }}</small>
             </button>
 
-            <!-- Billetes comunes sugeridos -->
-            @for (b of billetesSugeridos(); track b) {
-              <button
-                type="button"
-                class="billete-chip"
-                [class.active]="opcionEfectivoSeleccionada() === b.toString()"
-                (click)="seleccionarOpcionEfectivo(b.toString())"
-              >
-                <span>Billete de</span>
-                <strong>Bs. {{ b }}</strong>
-              </button>
-            }
-
-            <!-- Otro billete -->
+            <!-- Monto total personalizado -->
             <button
               type="button"
               class="billete-chip"
               [class.active]="opcionEfectivoSeleccionada() === 'otro'"
+              [attr.aria-pressed]="opcionEfectivoSeleccionada() === 'otro'"
               (click)="seleccionarOpcionEfectivo('otro')"
             >
-              <span>Otro monto...</span>
+              <span>Pagaré con</span><strong>Otro monto</strong>
             </button>
           </div>
 
           <!-- Input si elige 'otro' -->
           @if (opcionEfectivoSeleccionada() === 'otro') {
             <div class="input-otro-monto animate-in">
-              <label>Ingresa con cuánto vas a pagar (Bs.):</label>
+              <label for="monto-efectivo">Ingresa el monto (Bs.)</label>
               <input
+                id="monto-efectivo"
                 type="number"
+                inputmode="decimal"
                 [min]="totalConPropina()"
-                step="5"
-                placeholder="Ej. 150"
+                max="99999999.99"
+                step="0.01"
+                placeholder="Monto total que entregarás"
                 [value]="montoEfectivoPersonalizado() || ''"
                 (input)="onMontoPersonalizadoInput($event)"
               />
+              @if (montoEfectivoPersonalizado() !== null && !montoEfectivoValido()) { <span class="cash-input-hint" role="alert">Ingresa un monto igual o mayor a Bs. {{ totalConPropina() | number:'1.2-2' }}, con hasta dos decimales.</span> }
             </div>
           }
 
           <!-- Desglose de Cambio a devolver -->
-          <div class="cambio-preview-box">
+          @if (montoEfectivoValido()) { <div class="cambio-preview-box" aria-live="polite">
             <div class="cambio-row">
               <span>Pagas con:</span>
               <strong>Bs. {{ montoPagaConFinal() | number:'1.2-2' }}</strong>
             </div>
             <div class="cambio-row highlight">
-              <span>Tu garzón te traerá de cambio:</span>
+              <span>Cambio estimado</span>
               <strong class="cambio-monto">Bs. {{ cambioEstimado() | number:'1.2-2' }}</strong>
             </div>
-          </div>
+          </div> }
+          <p class="cash-notice">El pago se realiza en persona. Este botón solo avisa al personal.</p>
         </section>
       }
 
-      <!-- ── CASO B: SI ELIGE PAGO QR (PASARELA OFICIAL BANCO BISA / SIP) ── -->
+      <!-- Pago QR: generar solo cuando el cliente decide pagar. -->
       @if (metodoPago() === 'qr') {
-        <section class="qr-display-card animate-in">
-          <div class="qr-title-box">
-            <lucide-icon name="smartphone" [size]="18" class="text-gold"></lucide-icon>
-            <h4>Código QR Simple Oficial — Banco BISA</h4>
-          </div>
-          <p class="qr-subtitle">Válido para cualquier entidad bancaria en Bolivia (SIP)</p>
-
-          @if (cargandoQrSip()) {
-            <div class="qr-image-wrapper" style="min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;">
-              <span class="loader-spinner"></span>
-              <span style="font-size: 0.85rem; opacity: 0.85;">Generando QR oficial con Banco BISA...</span>
-            </div>
-          } @else if (errorQrSip()) {
-            <div class="error-banner" style="margin: 12px 0;">
-              <lucide-icon name="alert-circle" [size]="16"></lucide-icon>
-              <span>{{ errorQrSip() }}</span>
-            </div>
-            <button type="button" class="confirm-pago-btn" style="margin-top: 8px;" (click)="generarQrSip()">
-              <span>REINTENTAR GENERACIÓN DE QR</span>
-            </button>
-          } @else if (qrSipData()) {
-            <div class="qr-image-wrapper" *ngIf="qrSipData()!.imagenQr">
-              <img [src]="qrSipData()!.imagenQr" alt="Código QR Simple Banco BISA" class="qr-code-img" />
-            </div>
-
-            <div class="qr-meta-box">
-              <div class="meta-line">
-                <span>Monto a Transferir:</span>
-                <strong class="text-gold">Bs. {{ qrSipData()!.monto | number:'1.2-2' }}</strong>
-              </div>
-              <div class="meta-line">
-                <span>Titular / Banco:</span>
-                <span>{{ qrSipData()!.titular }} • {{ qrSipData()!.bancoDestino }}</span>
-              </div>
-              <div class="meta-line">
-                <span>Referencia / Alias:</span>
-                <span>{{ qrSipData()!.alias }}</span>
-              </div>
-              <div class="meta-line">
-                <span>Estado Bancario:</span>
-                <strong [class.text-gold]="estadoQrSip() === 'PENDIENTE'">{{ estadoQrSip() }}</strong>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              class="confirm-pago-btn"
-              style="margin-top: 10px; opacity: 0.92;"
-              [disabled]="verificandoQrSip()"
-              (click)="verificarEstadoQrSip()"
-            >
-              <span>{{ verificandoQrSip() ? 'CONSULTANDO BANCO...' : 'VERIFICAR ESTADO DEL PAGO EN BANCO' }}</span>
-            </button>
+        <section class="qr-payment-panel" aria-labelledby="qr-payment-title">
+          <div class="qr-panel-heading"><span class="qr-heading-icon"><lucide-icon name="qr-code" [size]="20"></lucide-icon></span><div><h4 id="qr-payment-title">Pagar con QR</h4><p>Desde la aplicación de tu banco</p></div></div>
+          @if (qrSipData()) { <p class="qr-switch-note">¿Deseas cambiar la forma de pago? Solicita ayuda al personal antes de continuar.</p> }
+          @if (errorPago()) {
+            <p class="qr-status-error" role="alert">{{ errorPago() }} Si ya pagaste, no vuelvas a pagar.</p>
+            @if (estadoQrSip() === 'PAGADO') { <button type="button" class="qr-save-button" [disabled]="confirmandoPago()" (click)="confirmarPago()">{{ confirmandoPago() ? 'Enviando aviso…' : 'Reintentar aviso a caja' }}</button> }
           }
-
-          <p class="qr-bank-note">
-            Abre tu aplicación bancaria móvil (Banco BISA, Banco Unión, BCP, BNB, Banco Sol, FIE, etc.) y escanea el código. Tu cobro será validado automáticamente por SIP y caja.
-          </p>
+          @if (cargandoQrSip()) {
+            <div class="qr-wait"><span class="loader-spinner gold"></span><span>Preparando tu código QR…</span></div>
+          } @else if (!qrSipData()) {
+            <div class="qr-before"><p>Genera el código cuando estés listo para pagar. El importe será <strong>Bs. {{ totalConPropina() | number:'1.2-2' }}</strong>.</p>
+              @if (errorQrSip()) { <p class="qr-status-error" role="alert">{{ errorQrSip() }}</p> }
+              <button type="button" class="qr-generate-button" (click)="generarQrSip()">Generar código QR</button>
+            </div>
+          } @else if (qrSipData(); as qr) {
+            @if (estadoQrSip() === 'PENDIENTE' && !errorQrSip()) {
+              <div class="qr-amount-top"><span>Importe a pagar</span><strong>Bs. {{ qr.monto | number:'1.2-2' }}</strong></div>
+              <div class="qr-image-wrapper"><img [src]="qr.imagenQr" alt="Código QR para pagar en la aplicación bancaria" /></div>
+              <a class="qr-save-button" [href]="qr.imagenQr" [download]="'QR-Tukuypaj-' + mesaNumero() + '.png'"><lucide-icon name="download" [size]="16"></lucide-icon> Guardar imagen del QR</a>
+              <p class="qr-save-hint">Usa la imagen guardada en tu aplicación bancaria.</p>
+            }
+            <div class="qr-payment-meta"><div><span>Beneficiario</span><strong>{{ qr.titular }}</strong></div><div><span>Banco</span><strong>{{ qr.bancoDestino }}</strong></div><div><span>Referencia</span><strong>{{ qr.alias }}</strong></div></div>
+            @if (errorQrSip() || estadoQrSip() === 'DESCONOCIDO') {
+              <div class="qr-status-warning" role="status">{{ errorQrSip() || 'No pudimos consultar el banco. Intentaremos verificar nuevamente.' }} Si ya pagaste, no vuelvas a pagar; consulta al personal.</div>
+            } @else if (estadoQrSip() === 'PENDIENTE') {
+              <div class="qr-status-pending" role="status" aria-live="polite"><span class="qr-status-indicator"></span><div><strong>Pendiente de pago</strong><span>Comprobación automática con el banco</span></div></div>
+            } @else if (estadoQrSip() !== 'PAGADO') {
+              <div class="qr-status-warning" role="status">El QR figura como {{ estadoQrSip() }}. Solicita ayuda al personal antes de pagar.</div>
+            }
+          }
         </section>
       }
 
     </div>
 
     <!-- Footer: Confirmar Notificación al Garzón / Caja -->
-    <footer class="cierre-footer">
+    @if (metodoPago() === 'efectivo') { <footer class="cierre-footer payment-footer">
       @if (errorPago()) {
-        <div class="error-banner">
+        <div class="error-banner" role="alert">
           <lucide-icon name="alert-circle" [size]="16"></lucide-icon>
           <span>{{ errorPago() }}</span>
         </div>
@@ -348,7 +316,7 @@
 
       <button
         class="confirm-pago-btn"
-        [disabled]="confirmandoPago()"
+        [disabled]="confirmandoPago() || (metodoPago() === 'efectivo' && !montoEfectivoValido())"
         (click)="confirmarPago()"
         id="btn-confirmar-pago"
       >
@@ -357,13 +325,13 @@
           <span>AVISANDO AL PERSONAL...</span>
         } @else if (metodoPago() === 'efectivo') {
           <lucide-icon name="coins" [size]="20"></lucide-icon>
-          <span>CONFIRMAR PAGO EN EFECTIVO</span>
+          <span>Avisar que pagaré en efectivo</span>
         } @else {
           <lucide-icon name="check-circle-2" [size]="20"></lucide-icon>
           <span>HE REALIZADO EL PAGO QR</span>
         }
       </button>
-    </footer>
+    </footer> }
 
   }
 
@@ -371,44 +339,46 @@
        PANTALLA 3: ESPERANDO CONFIRMACIÓN EN CAJA (BLOQUEO SEGURO)
        ══════════════════════════════════════════════════════════ -->
   @if (pantallaActual() === 'esperando-confirmacion-caja') {
-    <div class="notif-efectivo-screen animate-in">
+    <div class="notif-efectivo-screen payment-wait-screen animate-in">
 
       <!-- Header -->
       <header class="cierre-header transparent-header">
         <div class="header-brand">
           <h1>Tukuypaj</h1>
         </div>
+        <span class="payment-table">Mesa {{ mesaNumero() }}</span>
       </header>
 
       <!-- Cuerpo Notificación -->
       <div class="notif-efectivo-body">
         <div class="notif-card">
           <div class="notif-icon-halo">
-            <lucide-icon name="bell-ring" [size]="44" class="notif-gold-icon"></lucide-icon>
+            <lucide-icon name="check" [size]="32" class="notif-gold-icon"></lucide-icon>
           </div>
 
           <h2 class="notif-title">
             @if (metodoPago() === 'efectivo') {
-              ¡Garzón en Camino!
+              Aviso enviado
             } @else {
-              ¡Pago QR Notificado!
+              Aviso de pago enviado
             }
           </h2>
 
           <p class="notif-subtext">
             @if (metodoPago() === 'efectivo') {
-              Tu garzón <strong>{{ meseroAsignado() }}</strong> se acerca a tu mesa para recibir tu dinero y entregarte tu cambio.
+              El personal recibió tu aviso de pago en efectivo. Te atenderán en tu mesa.
             } @else {
-              Caja está verificando la acreditación de tu pago QR en el sistema.
+              El personal revisará el pago QR antes de cerrar tu cuenta.
             }
           </p>
 
           <div class="notif-status-badge">
-            <span class="pulse-dot"></span>
-            <span>ESPERANDO CONFIRMACIÓN OFICIAL EN CAJA 🔒</span>
+            <lucide-icon name="clock" [size]="14"></lucide-icon>
+            <span>Pendiente de registro en caja</span>
           </div>
 
           <div class="notif-details-box">
+            <div class="wait-summary-heading">RESUMEN DE TU AVISO</div>
             <div class="detail-row">
               <span class="detail-label">Mesa:</span>
               <span class="detail-val">Mesa {{ mesaNumero() }}</span>
@@ -418,47 +388,29 @@
               <span class="detail-val">{{ (metodoPago() || 'Efectivo') | uppercase }}</span>
             </div>
             <div class="detail-row">
-              <span class="detail-label">Total a Cancelar:</span>
+              <span class="detail-label">Total de la cuenta</span>
               <span class="detail-val gold">Bs. {{ totalConPropina() | number:'1.2-2' }}</span>
             </div>
             @if (metodoPago() === 'efectivo') {
               <div class="detail-row">
-                <span class="detail-label">Pagas con:</span>
-                <span class="detail-val">Bs. {{ montoPagaConFinal() | number:'1.2-2' }}</span>
+                <span class="detail-label">Pagarás con</span>
+                <span class="detail-val">{{ montoEfectivoValido() ? ('Bs. ' + (montoPagaConFinal() | number:'1.2-2')) : 'Consultar con el personal' }}</span>
               </div>
               <div class="detail-row highlight-change">
-                <span class="detail-label">Cambio a recibir:</span>
-                <span class="detail-val gold">Bs. {{ cambioEstimado() | number:'1.2-2' }}</span>
+                <span class="detail-label">Cambio estimado</span>
+                <span class="detail-val gold">{{ montoEfectivoValido() ? ('Bs. ' + (cambioEstimado() | number:'1.2-2')) : 'Por confirmar' }}</span>
               </div>
             }
           </div>
 
-          <div class="notif-tip-box">
-            <p>🔒 Por seguridad de la mesa, esta pantalla se actualizará automáticamente con tu recibo en cuanto caja registre el pago.</p>
-          </div>
-
-          <!-- Botón para modificar o cambiar método si el cliente lo necesita -->
-          <div class="modificar-pago-wrapper">
-            <button
-              type="button"
-              class="btn-modificar-pago"
-              (click)="modificarMetodoPago()"
-              id="btn-modificar-pago"
-            >
-              <lucide-icon name="pencil" [size]="14"></lucide-icon>
-              <span>Cambiar billete o método de pago</span>
-            </button>
+          <div class="wait-help-box">
+            <lucide-icon name="info" [size]="19"></lucide-icon>
+            <div><strong>¿Necesitas hacer un cambio?</strong><p>Si te equivocaste de monto o deseas cambiar la forma de pago, avisa al personal de salón o caja para que te ayude.</p></div>
           </div>
         </div>
       </div>
 
-      <!-- Pie de espera en vivo -->
-      <footer class="qr-footer">
-        <div class="waiting-payment-box">
-          <span class="loader-spinner gold"></span>
-          <span>SINCRONIZANDO CON CAJA CENTRAL EN VIVO...</span>
-        </div>
-      </footer>
+      <footer class="wait-footer"><lucide-icon name="receipt" [size]="16"></lucide-icon><span>{{ estadoPagoSinConfirmar() ? 'No pudimos confirmar el estado del pago. Consulta al personal de caja.' : 'Tu comprobante aparecerá cuando caja registre el pago.' }}</span></footer>
     </div>
   }
 
@@ -467,128 +419,46 @@
        ══════════════════════════════════════════════════════════ -->
   @if (pantallaActual() === 'recibo-digital') {
 
-    <div class="recibo-screen animate-in">
+    <div class="receipt-view animate-in">
+      <header class="receipt-header"><span class="receipt-brand">Tukuypaj</span><span class="receipt-table">Mesa {{ mesaNumero() }}</span></header>
+      <main class="receipt-main">
+        <section class="receipt-intro" aria-labelledby="receipt-title">
+          <div class="receipt-success-icon"><lucide-icon name="check" [size]="29"></lucide-icon></div>
+          <div><span class="receipt-eyebrow">PAGO REGISTRADO</span><h1 id="receipt-title">Tu cuenta está pagada</h1><p>Gracias por visitarnos. Aquí puedes revisar el detalle de tu consumo.</p></div>
+        </section>
 
-      <!-- Cabecera -->
-      <header class="recibo-header">
-        <h2 class="recibo-title">Cuenta Cancelada</h2>
-      </header>
-
-      <!-- Contenido central -->
-      <div class="recibo-body">
-        <article class="ticket-card">
-
-          <!-- Icono y mensaje principal -->
-          <div class="ticket-top-section">
-            <div class="check-gold-box">
-              <lucide-icon name="check-circle-2" [size]="52" class="check-gold-icon"></lucide-icon>
+        @if (reciboConfirmado(); as recibo) {
+          <article class="receipt-panel">
+            <div class="receipt-panel-head"><div><span class="receipt-eyebrow">RESUMEN DE TU VISITA</span><h2>Detalle de la cuenta</h2></div><lucide-icon name="receipt" [size]="20"></lucide-icon></div>
+            <div class="receipt-meta">
+              <div><span>Mesa</span><strong>{{ mesaNumero() }}</strong></div>
+              <div><span>Pago</span><strong>{{ recibo.metodoPago === 'QR' ? 'QR' : (recibo.metodoPago === 'EFECTIVO' ? 'Efectivo' : recibo.metodoPago) }}</strong></div>
+              @if (recibo.fecha) { <div><span>Fecha</span><strong>{{ recibo.fecha | date:'dd/MM/yyyy, HH:mm' }}</strong></div> }
+              @if (recibo.nroRecibo) { <div><span>Comprobante</span><strong>{{ recibo.nroRecibo }}</strong></div> }
             </div>
-            <h3 class="ticket-thanks-heading">¡Pago Confirmado!</h3>
-            <p class="ticket-thanks-sub">Gracias por su visita. Esperamos verle pronto.</p>
-            <span class="ticket-brand-tag">PEÑA RESTAURANT TUKUYPAJ</span>
-          </div>
-
-          <!-- Separador estilo ticket -->
-          <div class="ticket-notches-row">
-            <div class="notch left"></div>
-            <div class="dashed-ticket-line"></div>
-            <div class="notch right"></div>
-          </div>
-
-          <!-- Detalle del consumo -->
-          <div class="ticket-middle-section">
-            <div class="ticket-meta-box">
-              <div class="ticket-meta-row">
-                <span class="table-label">Mesa {{ mesaNumero() }}</span>
-                <span class="date-label">{{ fechaHoraActual() }}</span>
-              </div>
-              <div class="ticket-client-row">
-                <span class="client-label">Método:</span>
-                <span class="client-val payment-tag">{{ (metodoPago() || 'EFECTIVO').toUpperCase() }}</span>
-              </div>
+            <div class="receipt-divider"></div>
+            <div class="receipt-items-heading">Consumo</div>
+            <div class="receipt-items">
+              @for (item of recibo.items; track $index) {
+                <div class="receipt-item"><span class="receipt-item-qty">{{ item.cantidad }}×</span><span class="receipt-item-name">{{ item.nombre }}</span><strong>Bs. {{ (item.precioUnitario * item.cantidad) | number:'1.2-2' }}</strong></div>
+              } @empty { <p class="receipt-empty">Detalle de productos no disponible.</p> }
             </div>
-
-            <div class="ticket-inner-dashed"></div>
-
-            <!-- Ítems del pedido -->
-            <div class="ticket-items-list">
-              @if (pedido(); as p) {
-                @for (item of p.items; track $index) {
-                  <div class="ticket-item-row">
-                    <div class="item-name-qty">
-                      <span class="name">{{ item.nombre }}</span>
-                      <span class="qty">x{{ item.cantidad }}</span>
-                    </div>
-                    <span class="price">Bs. {{ (item.precioUnitario * item.cantidad) | number:'1.2-2' }}</span>
-                  </div>
-                }
+            <div class="receipt-divider"></div>
+            <div class="receipt-amounts">
+              <div class="receipt-total"><span>Total pagado</span><strong>Bs. {{ recibo.total | number:'1.2-2' }}</strong></div>
+              @if (recibo.metodoPago === 'EFECTIVO') {
+                <div><span>Efectivo recibido</span><strong>Bs. {{ recibo.montoRecibido | number:'1.2-2' }}</strong></div>
+                <div><span>Cambio registrado</span><strong>Bs. {{ recibo.cambio | number:'1.2-2' }}</strong></div>
               }
             </div>
-
-            <div class="ticket-inner-dashed"></div>
-
-            <!-- Totales -->
-            <div class="ticket-totals-box">
-              <div class="ticket-total-row">
-                <span class="total-label">TOTAL CANCELADO</span>
-                <strong class="total-value">Bs. {{ subtotal() | number:'1.2-2' }}</strong>
-              </div>
-            </div>
-
-            <div class="ticket-inner-dashed"></div>
-
-            <!-- Cita de Don Roberto -->
-            <div class="ticket-quote-section">
-              <div class="award-gold-box">
-                <lucide-icon name="award" [size]="24" class="award-icon"></lucide-icon>
-              </div>
-              <p class="quote-text">"Esperamos verle pronto de nuevo. ¡Tukuypaj es su casa!"</p>
-              <span class="quote-author">— DON ROBERTO</span>
-            </div>
-          </div>
-
-        </article>
-      </div>
-
-      <!-- Pie con seguridad y finalización -->
-      <footer class="recibo-footer">
-        <div class="cierre-seguridad-card">
-          <div class="cs-badge-row">
-            <span class="cs-badge-ok">
-              <lucide-icon name="check-circle-2" [size]="14"></lucide-icon>
-              <span>Cuenta Saldada y Cerrada</span>
-            </span>
-            @if (segundosAutoCierre() > 0) {
-              <span class="cs-timer">
-                <lucide-icon name="lock" [size]="12"></lucide-icon>
-                <span>Cierre seguro en {{ segundosAutoCierre() }}s</span>
-              </span>
-            }
-          </div>
-
-          <h4 class="cs-title">¡Muchas gracias por su visita!</h4>
-          <p class="cs-sub">
-            La atención en la <strong>Mesa {{ mesaNumero() }}</strong> ha finalizado con éxito.
-          </p>
-
-          <div class="cs-actions-row">
-            <button class="cs-btn-nuevo" (click)="iniciarNuevaAtencion()" id="btn-nueva-atencion">
-              <lucide-icon name="utensils" [size]="17"></lucide-icon>
-              <span>Iniciar Nuevo Pedido</span>
-            </button>
-            <button class="cs-btn-salir" (click)="finalizarYSalir()" id="btn-finalizar-salir">
-              <lucide-icon name="log-out" [size]="17"></lucide-icon>
-              <span>Finalizar Sesión</span>
-            </button>
-          </div>
-
-          <p class="cs-hint">
-            <lucide-icon name="shield-check" [size]="13"></lucide-icon>
-            Por seguridad de salón, los pedidos anteriores se purgan de este dispositivo.
-          </p>
-        </div>
+          </article>
+        }
+        <div class="receipt-thanks"><strong>¡Gracias por tu visita!</strong><span>Esperamos verte nuevamente en Tukuypaj.</span></div>
+      </main>
+      <footer class="receipt-footer">
+        <button type="button" class="receipt-finish" (click)="finalizarYSalir()" id="btn-finalizar-salir">Finalizar</button>
+        <button type="button" class="receipt-new" (click)="iniciarNuevaAtencion()" id="btn-nueva-atencion">Volver a la carta</button>
       </footer>
-
     </div>
 
   }

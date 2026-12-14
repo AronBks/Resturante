@@ -73,7 +73,7 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
   opcionEfectivoSeleccionada = signal<string>((() => {
     try {
       const mesa = CierreCuentaComponent.getMesaInicial();
-      return localStorage.getItem(`tukuypaj_paga_con_${mesa}`) || 'exacto';
+      return localStorage.getItem(`tukuypaj_paga_con_${mesa}`) ? 'otro' : 'exacto';
     } catch {
       return 'exacto';
     }
@@ -94,10 +94,8 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
   pagoConfirmado = signal(false);
   errorPago = signal<string | null>(null);
   notificacionEnviada = signal(false);
-
-  // ── Auto-Cierre de Seguridad (solo tras confirmación de caja) ──
-  segundosAutoCierre = signal<number>(60);
-  private autoCierreTimer: any = null;
+  reciboConfirmado = signal<{ total: number; metodoPago: string; montoRecibido: number; cambio: number; fecha: string | null; nroRecibo: string | null; items: Array<{ nombre: string; cantidad: number; precioUnitario: number }> } | null>(null);
+  estadoPagoSinConfirmar = signal(false);
 
   // ── Calificación (Legacy / Opcional) ──
   estrellas = signal<number>(0);
@@ -140,25 +138,6 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
   propinaMonto = computed(() => 0);
   propinaPorcentaje = signal<number>(0);
 
-  // Billetes bolivianos sugeridos mayores o iguales al total
-  billetesSugeridos = computed(() => {
-    const tot = Math.ceil(this.subtotal());
-    if (tot <= 0) return [50, 100, 200];
-    const opciones: number[] = [];
-    const billetesDisponibles = [50, 100, 200];
-    for (const b of billetesDisponibles) {
-      if (b >= tot) {
-        opciones.push(b);
-      }
-    }
-    if (opciones.length === 0) {
-      const siguienteCien = Math.ceil(tot / 100) * 100;
-      opciones.push(siguienteCien);
-      opciones.push(siguienteCien + 100);
-    }
-    return opciones;
-  });
-
   // Monto final con el que pagará en efectivo
   montoPagaConFinal = computed(() => {
     const op = this.opcionEfectivoSeleccionada();
@@ -179,6 +158,15 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
     const pagaCon = this.montoPagaConFinal();
     const tot = this.subtotal();
     return Math.max(0, Math.round((pagaCon - tot) * 100) / 100);
+  });
+
+  montoEfectivoValido = computed(() => {
+    const total = this.subtotal();
+    if (!Number.isFinite(total) || total <= 0 || total > 99999999.99) return false;
+    const opcion = this.opcionEfectivoSeleccionada();
+    if (opcion === 'exacto') return true;
+    const monto = opcion === 'otro' ? this.montoEfectivoPersonalizado() : Number(opcion);
+    return monto !== null && Number.isFinite(monto) && monto >= total && monto <= 99999999.99 && Math.abs(Math.round(monto * 100) - monto * 100) < 1e-7;
   });
 
   // ── Estado de Pasarela SIP / Banco BISA (QR Simple Oficial) ──
@@ -244,7 +232,7 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
               const met = p.metodoPagoPreferido.toLowerCase() === 'qr' ? 'qr' : 'efectivo';
               this.metodoPago.set(met);
               if (p.montoPagaCon) {
-                this.opcionEfectivoSeleccionada.set(p.montoPagaCon.toString());
+                this.opcionEfectivoSeleccionada.set('otro');
                 this.montoEfectivoPersonalizado.set(Number(p.montoPagaCon));
               }
               try {
@@ -280,10 +268,19 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
     const subPago = this.socketPublico.onPagoConfirmado().subscribe((evento) => {
       const currentMesa = localStorage.getItem('tukuypaj_mesa_asignada') || this.mesaNumero();
       if (formatearMesaParaBackend(evento?.mesaNumero) === formatearMesaParaBackend(currentMesa)) {
+        const transaccion = evento?.transaccion;
+        const total = Number(transaccion?.total);
+        const recibido = Number(transaccion?.montoRecibido);
+        const cambio = Number(transaccion?.cambio);
+        if (!transaccion || !Number.isFinite(total) || total <= 0 || !Number.isFinite(recibido) || !Number.isFinite(cambio) || !Array.isArray(transaccion.items)) {
+          this.estadoPagoSinConfirmar.set(true);
+          return;
+        }
+        this.reciboConfirmado.set({ total, montoRecibido: recibido, cambio, metodoPago: transaccion.metodoPago, items: transaccion.items, fecha: transaccion.fecha || null, nroRecibo: transaccion.nroRecibo || null });
+        this.estadoPagoSinConfirmar.set(false);
         this.pagoConfirmado.set(true);
         this.detenerPolling();
         this.pantallaActual.set('recibo-digital');
-        this.iniciarAutoCierre();
         this.limpiarSesionMesaSegura(false);
       }
     });
@@ -294,7 +291,6 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
       const currentMesa = localStorage.getItem('tukuypaj_mesa_asignada') || this.mesaNumero();
       if (formatearMesaParaBackend(ev?.mesaNumero) === formatearMesaParaBackend(currentMesa)) {
         this.detenerPolling();
-        this.detenerAutoCierre();
         try {
           localStorage.removeItem(`tukuypaj_esperando_caja_${currentMesa}`);
           localStorage.removeItem(`tukuypaj_metodo_pago_${currentMesa}`);
@@ -314,7 +310,6 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
     this.subs.unsubscribe();
     this.detenerPolling();
     this.detenerPollingQrSip();
-    this.detenerAutoCierre();
   }
 
   private qrPollingIntervalId: ReturnType<typeof setInterval> | null = null;
@@ -332,7 +327,7 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
       if (
         this.metodoPago() !== 'qr' ||
         this.pantallaActual() !== 'cuenta-entregada' ||
-        this.estadoQrSip() !== 'PENDIENTE' ||
+        !['PENDIENTE', 'DESCONOCIDO'].includes(this.estadoQrSip()) ||
         !this.qrSipData()?.alias
       ) {
         this.detenerPollingQrSip();
@@ -378,15 +373,10 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
             // El pedido ya no existe como activo en el backend.
             // OJO CRUCIAL: Solo darlo por pagado si el comensal YA NOTIFICÓ su método de pago y estaba esperando en caja.
             // Si sigue en 'cuenta-entregada' eligiendo billete, NO pasar a recibo digital!
-            if (st === 'esperando-confirmacion-caja') {
-              this.pagoConfirmado.set(true);
-              this.detenerPolling();
-              this.pantallaActual.set('recibo-digital');
-              this.iniciarAutoCierre();
-              this.limpiarSesionMesaSegura(false);
-            }
+            if (st === 'esperando-confirmacion-caja') this.estadoPagoSinConfirmar.set(true);
             return;
           }
+          this.estadoPagoSinConfirmar.set(false);
 
           // Si el garzón reabrió la comanda desde su panel operativo:
           if (!p.cuentaSolicitada && !p.cuentaEntregada && p.estado !== 'POR_COBRAR') {
@@ -419,14 +409,16 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
 
   // ── Selección de Método de Pago ──
   seleccionarMetodo(metodo: MetodoPago): void {
+    if (metodo === 'efectivo' && (this.cargandoQrSip() || this.qrSipData())) return;
     this.metodoPago.set(metodo);
     this.errorPago.set(null);
     if (metodo === 'qr') {
       const actual = this.qrSipData();
       const total = Number(this.totalConPropina().toFixed(2));
-      if (!actual || actual.monto !== total) {
-        this.generarQrSip();
-      } else if (this.estadoQrSip() === 'PENDIENTE') {
+      if (actual && actual.monto !== total) {
+        this.errorQrSip.set('El total de la cuenta cambió. Solicita ayuda al personal antes de pagar.');
+        this.detenerPollingQrSip();
+      } else if (actual && ['PENDIENTE', 'DESCONOCIDO'].includes(this.estadoQrSip())) {
         this.iniciarPollingQrSip();
       }
     } else {
@@ -435,6 +427,7 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
   }
 
   generarQrSip(): void {
+    if (this.cargandoQrSip() || this.qrSipData()) return;
     const monto = Number(this.totalConPropina().toFixed(2));
     if (monto <= 0) {
       this.errorQrSip.set('El monto de la cuenta debe ser mayor a Bs. 0.00.');
@@ -457,12 +450,12 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
           const data = res?.data ?? res;
           const estado = (data?.estado || 'PENDIENTE').toUpperCase();
           this.qrSipData.set(data);
-          this.estadoQrSip.set(estado);
+          this.estadoQrSip.set(data?.pagado ? 'PAGADO' : estado);
           this.cargandoQrSip.set(false);
           if (data?.pagado || estado === 'PAGADO') {
             this.detenerPollingQrSip();
             this.confirmarPago();
-          } else if (estado === 'PENDIENTE') {
+          } else if (estado === 'PENDIENTE' || estado === 'DESCONOCIDO') {
             this.iniciarPollingQrSip();
           }
         },
@@ -480,8 +473,9 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
     const alias = this.qrSipData()?.alias;
     if (!alias) return;
 
+    if (this.verificandoQrSip()) return;
+    this.verificandoQrSip.set(true);
     if (!silencioso) {
-      this.verificandoQrSip.set(true);
       this.errorQrSip.set(null);
     }
 
@@ -489,8 +483,9 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
       next: (res) => {
         const data = res?.data ?? res;
         const estado = (data?.estadoActual || 'PENDIENTE').toUpperCase();
-        this.estadoQrSip.set(estado);
+        this.estadoQrSip.set(data?.pagado ? 'PAGADO' : estado);
         this.verificandoQrSip.set(false);
+        this.errorQrSip.set(null);
         if (data?.pagado || estado === 'PAGADO') {
           this.detenerPollingQrSip();
           this.confirmarPago();
@@ -504,7 +499,7 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
           const msg =
             err?.error?.message || 'No se pudo consultar el estado del pago en el banco.';
           this.errorQrSip.set(Array.isArray(msg) ? msg.join(', ') : msg);
-        }
+        } else { this.errorQrSip.set('No pudimos consultar el banco. Volveremos a intentarlo automáticamente.'); }
       },
     });
   }
@@ -512,20 +507,31 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
   // ── Selección de Billete con el que paga ──
   seleccionarOpcionEfectivo(opcion: string): void {
     this.opcionEfectivoSeleccionada.set(opcion);
+    this.errorPago.set(null);
   }
 
   onMontoPersonalizadoInput(ev: Event): void {
     const val = parseFloat((ev.target as HTMLInputElement).value);
     this.montoEfectivoPersonalizado.set(!isNaN(val) ? val : null);
+    this.errorPago.set(null);
   }
 
   // ── Confirmar Pago y Notificar al Personal ──
   confirmarPago(): void {
+    if (this.metodoPago() === 'qr' && this.estadoQrSip() !== 'PAGADO') {
+      this.errorPago.set('El banco aún no confirmó este pago.');
+      return;
+    }
+    if (this.confirmandoPago()) return;
     if (!this.metodoPago()) {
       this.errorPago.set('Selecciona un método de pago para continuar.');
       return;
     }
 
+    if (this.metodoPago() === 'efectivo' && !this.montoEfectivoValido()) {
+      this.errorPago.set('Ingresa un monto igual o mayor al total de tu cuenta.');
+      return;
+    }
     this.confirmandoPago.set(true);
     this.errorPago.set(null);
 
@@ -545,9 +551,10 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
             localStorage.setItem(`tukuypaj_paga_con_${mesa}`, montoPagaCon.toString());
           } catch (e) {}
         },
-        error: () => {
+        error: (err) => {
           this.confirmandoPago.set(false);
-          this.errorPago.set('No se pudo enviar la notificación. Intenta de nuevo.');
+          const mensaje = err?.error?.message;
+          this.errorPago.set(typeof mensaje === 'string' ? mensaje : 'No se pudo enviar el aviso. Intenta de nuevo.');
         },
       });
     } else {
@@ -567,39 +574,6 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
           this.errorPago.set('No se pudo notificar el pago QR. Intenta de nuevo.');
         },
       });
-    }
-  }
-
-  /**
-   * Permite al cliente volver a la pantalla de selección para corregir billete o método si lo necesita
-   */
-  modificarMetodoPago(): void {
-    const mesa = this.mesaNumero();
-    try {
-      localStorage.removeItem(`tukuypaj_esperando_caja_${mesa}`);
-    } catch (e) {}
-    this.pantallaActual.set('cuenta-entregada');
-  }
-
-  // ── Auto-Cierre de Seguridad y Limpieza de Mesa ──
-  iniciarAutoCierre(): void {
-    this.detenerAutoCierre();
-    this.segundosAutoCierre.set(45);
-    this.autoCierreTimer = setInterval(() => {
-      const seg = this.segundosAutoCierre();
-      if (seg <= 1) {
-        this.detenerAutoCierre();
-        this.finalizarYSalir();
-      } else {
-        this.segundosAutoCierre.set(seg - 1);
-      }
-    }, 1000);
-  }
-
-  detenerAutoCierre(): void {
-    if (this.autoCierreTimer) {
-      clearInterval(this.autoCierreTimer);
-      this.autoCierreTimer = null;
     }
   }
 
@@ -639,7 +613,6 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
    * Cierra definitivamente la sesión del comensal y muestra pantalla segura de mesa liberada
    */
   finalizarYSalir(): void {
-    this.detenerAutoCierre();
     this.limpiarSesionMesaSegura(false);
     this.pantallaActual.set('completado');
 
@@ -655,7 +628,6 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
    * Inicia una nueva atención 100% limpia para un nuevo cliente en la misma mesa
    */
   iniciarNuevaAtencion(): void {
-    this.detenerAutoCierre();
     const mesa = this.mesaNumero();
     this.limpiarSesionMesaSegura(false);
     this.router.navigate(['/carta'], {
