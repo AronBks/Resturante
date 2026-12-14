@@ -1999,3 +1999,25 @@
   }
 }
 
+/* Información de efectivo legible también en tarjetas estrechas. */
+.por-cobrar-body-box { justify-content: flex-start; gap: 10px; }
+.total-cobrar-inner { text-align: left; padding: 12px; background: #211a16; border-color: #533f31; }
+.total-cobrar-inner .total-cobrar-label { color: #bdb0a0; letter-spacing: .03em; }
+.total-cobrar-inner .total-cobrar-amount { font-size: 1.35rem; overflow-wrap: anywhere; }
+.cobro-intent-card.cobro-efectivo { background: #18221a; border-color: #385740; box-shadow: none; padding: 11px; }
+.cobro-cash-breakdown { grid-template-columns: 1fr; gap: 0; background: transparent; padding: 0; }
+.cobro-cash-breakdown .cash-stat { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 8px; padding: 7px 0; min-width: 0; }
+.cobro-cash-breakdown .cash-stat .stat-lbl { color: #c5baaa; text-transform: none; font-size: .72rem; }
+.cobro-cash-breakdown .cash-stat .stat-val { text-align: right; font-size: .82rem; overflow-wrap: anywhere; }
+.cobro-cash-breakdown .cash-stat.highlight-change { background: transparent; border-radius: 0; border-top: 1px solid #385040; padding: 8px 0 2px; }
+.cobro-cash-breakdown .cash-stat.highlight-change .stat-lbl { color: #b9d3b8; }
+.cobro-cash-breakdown .cash-stat.highlight-change .change-val { color: #9ee0ad; font-size: .85rem; }
+.por-cobrar-actions-stack { margin-top: auto; }
+@media (max-width: 640px) {
+  .mesa-card-cmd.por-cobrar .total-cobrar-inner { text-align: left; padding: 10px; }
+  .mesa-card-cmd.por-cobrar .total-cobrar-inner .total-cobrar-amount { font-size: 1.1rem; }
+  .cobro-cash-breakdown .cash-stat { align-items: flex-start; flex-direction: column; gap: 3px; }
+  .cobro-cash-breakdown .cash-stat .stat-val { text-align: left; }
+  .mesa-card-cmd.por-cobrar .badge-por-cobrar { white-space: nowrap; }
+}
+

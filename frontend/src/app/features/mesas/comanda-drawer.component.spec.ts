@@ -36,4 +36,15 @@ describe('ComandaDrawerComponent: solicitud de pago', () => {
     expect(component.getPlatoDraftQty('p1')).toBe(2);
     expect(component.errorMessage()).toContain('Solo quedan 2');
   });
+
+  it('muestra el efectivo y el cambio usando el total de la cuenta', () => {
+    component.mesa = { id: 1, numero: 'M01', capacidad: 4, estado: 'POR_COBRAR', pedidos: [{ total: 275.50, metodoPagoPreferido: 'EFECTIVO', montoPagaCon: 300 }] };
+    expect(component.getEfectivoSolicitado()).toEqual({ total: 275.5, pagaCon: 300, cambio: 24.5 });
+    component.mesa.pedidos![0].montoPagaCon = 250;
+    expect(component.getEfectivoSolicitado()?.cambio).toBeNull();
+    component.mesa.pedidos![0].metodoPagoPreferido = 'QR';
+    expect(component.getEfectivoSolicitado()).toBeNull();
+    component.mesa.pedidos![0].metodoPagoPreferido = null;
+    expect(component.getMetodoPagoSolicitado()).toBe('CUENTA');
+  });
 });

@@ -2,7 +2,7 @@
 <div class="caja-overlay" *ngIf="isOpen" (click)="cerrarModal()"></div>
 
 <!-- Modal Panel -->
-<div class="caja-modal" [class.open]="isOpen">
+<div class="caja-modal" [class.open]="isOpen" role="dialog" aria-modal="true" aria-labelledby="caja-titulo" [attr.aria-hidden]="!isOpen">
 
   <!-- Header -->
   <div class="caja-header">
@@ -11,8 +11,8 @@
         <lucide-icon name="wallet" class="icon-md icon-gold"></lucide-icon>
       </div>
       <div>
-        <h2>Cobro & Facturación</h2>
-        <span class="caja-mesa-tag">MESA {{ pedido?.mesaNumero }} — ZONA VIP</span>
+        <h2 id="caja-titulo">Registrar cobro</h2>
+        <span class="caja-mesa-tag">Mesa {{ pedido?.mesaNumero }}</span>
       </div>
     </div>
     <button class="caja-close" (click)="cerrarModal()" [disabled]="isProcessing()" title="Cerrar modal">
@@ -21,7 +21,7 @@
   </div>
 
   <!-- Error Alert -->
-  <div class="caja-error" *ngIf="errorMsg()">
+  <div class="caja-error" *ngIf="errorMsg()" role="alert">
     <lucide-icon name="alert-circle" class="icon-sm icon-danger"></lucide-icon>
     {{ errorMsg() }}
   </div>
@@ -51,7 +51,7 @@
         <div class="mesero-info">
           <lucide-icon name="user" class="icon-sm icon-gold"></lucide-icon>
           <span class="mesero-lbl">Mesero:</span>
-          <strong class="mesero-val">{{ pedido?.meseroNombre || 'Carlos Condori' }}</strong>
+          <strong class="mesero-val">{{ pedido?.meseroNombre || 'Sin asignar' }}</strong>
         </div>
       </div>
 
@@ -79,6 +79,8 @@
         <button
           class="metodo-btn"
           [class.active]="metodoPago() === 'EFECTIVO'"
+          [attr.aria-pressed]="metodoPago() === 'EFECTIVO'"
+          [disabled]="isProcessing()"
           (click)="seleccionarMetodo('EFECTIVO')"
         >
           <lucide-icon name="banknote" class="icon-lg"></lucide-icon>
@@ -87,6 +89,8 @@
         <button
           class="metodo-btn"
           [class.active]="metodoPago() === 'QR'"
+          [attr.aria-pressed]="metodoPago() === 'QR'"
+          [disabled]="isProcessing()"
           (click)="seleccionarMetodo('QR')"
         >
           <lucide-icon name="qr-code" class="icon-lg"></lucide-icon>
@@ -96,42 +100,60 @@
 
       <!-- Conditional: Cash Amount Input -->
       <div class="cash-section" *ngIf="metodoPago() === 'EFECTIVO'">
+        <div class="cash-announced" *ngIf="pedido?.montoPagaCon != null">
+          <lucide-icon name="info" [size]="17"></lucide-icon>
+          <span>El cliente indicó que entregaría <strong>Bs. {{ pedido!.montoPagaCon | number:'1.2-2' }}</strong>. Confirma el efectivo recibido.</span>
+        </div>
         <div class="cash-input-group">
-          <label for="monto-recibido">MONTO RECIBIDO (Bs.)</label>
+          <label for="monto-recibido">EFECTIVO RECIBIDO (Bs.)</label>
           <div class="amount-display-box">
             <input
               id="monto-recibido"
               type="number"
               min="0"
-              step="1"
+              max="99999999.99"
+              step="0.01"
+              inputmode="decimal"
+              [disabled]="isProcessing()"
               [value]="montoRecibido()"
               (input)="onMontoInput($any($event.target).value)"
-              placeholder="0"
+              placeholder="0.00"
               class="cash-input-large"
               autofocus
             />
           </div>
         </div>
 
-        <!-- Quick amount buttons -->
+        <!-- Accesos rápidos para confirmar el monto real -->
         <div class="quick-amounts">
-          <button *ngFor="let amt of [50, 100, 200]" class="quick-btn" (click)="montoRecibido.set(amt)">
-            Bs. {{ amt }}
+          <button type="button" *ngIf="pedido?.montoPagaCon != null" class="quick-btn" [disabled]="isProcessing()" (click)="establecerMonto(pedido!.montoPagaCon!)">
+            Usar monto indicado
           </button>
-          <button class="quick-btn exact" [class.active]="montoRecibido() === totalConDescuento()" (click)="montoRecibido.set(totalConDescuento())">
-            Exacto
+          <button type="button" class="quick-btn exact" [disabled]="isProcessing()" [class.active]="montoRecibido() === totalConDescuento()" (click)="establecerMonto(totalConDescuento())">
+            Recibí el monto exacto
           </button>
+        </div>
+
+        <div class="cash-difference" *ngIf="hayDiferenciaEfectivo()" role="alert">
+          <div class="cash-difference-heading"><lucide-icon name="alert-triangle" [size]="18"></lucide-icon><strong>El monto recibido es diferente</strong></div>
+          <p>El cliente indicó Bs. {{ pedido!.montoPagaCon | number:'1.2-2' }}; en caja ingresaste Bs. {{ montoRecibido() | number:'1.2-2' }}. Confirma el dinero recibido antes de continuar.</p>
+          <label class="cash-difference-confirm"><input type="checkbox" [checked]="diferenciaValidada()" [disabled]="isProcessing()" (change)="confirmarDiferencia($any($event.target).checked)" /><span>Confirmo que recibí Bs. {{ montoRecibido() | number:'1.2-2' }}</span></label>
         </div>
 
         <!-- Cambio Display Box -->
         <div class="cambio-display-card" [class.insuficiente]="!esMontoSuficiente()">
-          <span class="cambio-label">{{ esMontoSuficiente() ? 'Cambio a devolver:' : 'Monto insuficiente' }}</span>
+          <span class="cambio-label">{{ esMontoSuficiente() ? 'Cambio a devolver' : (montoRecibido() === null ? 'Ingresa el efectivo recibido' : 'Revisa el monto recibido') }}</span>
           <span class="cambio-value" *ngIf="esMontoSuficiente()">Bs. {{ cambioCalculado().toFixed(2) }}</span>
         </div>
       </div>
 
       <!-- Conditional: QR Payment View (Banco BISA / SIP) -->
       <div class="qr-section" *ngIf="metodoPago() === 'QR'">
+        <div class="qr-banco-card" *ngIf="!cargandoQrSip() && !qrSipData() && !errorQrSip()">
+          <div class="qr-info"><p><strong>QR de la cuenta</strong></p><p>Consulta el código de esta cuenta. Si ya existe, se recuperará el mismo.</p>
+            <button type="button" class="caja-cancel-btn" style="margin-top: 12px;" (click)="generarQrSip()">Consultar o generar QR</button>
+          </div>
+        </div>
         <div class="qr-banco-card" *ngIf="cargandoQrSip()">
           <div class="qr-info">
             <p><strong>Generando QR Simple en Banco BISA / SIP...</strong></p>
@@ -196,11 +218,11 @@
     </button>
     <button
       class="caja-confirm-btn"
-      [disabled]="isProcessing() || (metodoPago() === 'EFECTIVO' && !esMontoSuficiente()) || (metodoPago() === 'QR' && estadoQrSip() !== 'PAGADO')"
+      [disabled]="isProcessing() || (metodoPago() === 'EFECTIVO' && (!esMontoSuficiente() || !diferenciaValidada())) || (metodoPago() === 'QR' && estadoQrSip() !== 'PAGADO')"
       (click)="confirmarPago()"
     >
       <span *ngIf="!isProcessing()" class="btn-content-flex">
-        <lucide-icon name="check-circle-2" class="icon-md"></lucide-icon> Finalizar Cobro
+        <lucide-icon name="check-circle-2" class="icon-md"></lucide-icon> Registrar cobro
       </span>
       <span *ngIf="isProcessing()" class="processing-spinner">
         <span class="spinner-mini"></span> Procesando...

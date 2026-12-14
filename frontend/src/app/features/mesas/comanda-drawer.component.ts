@@ -27,6 +27,7 @@ interface Mesa {
   capacidad: number;
   estado: string;
   posicion?: any;
+  pedidos?: Array<{ total?: number | string; metodoPagoPreferido?: string | null; montoPagaCon?: number | string | null }>;
 }
 
 interface Plato {
@@ -146,7 +147,7 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
     }
     const pref = (this.mesa as any)?.pedidos?.[0]?.metodoPagoPreferido;
     if (pref) return pref.toUpperCase();
-    return 'EFECTIVO';
+    return 'CUENTA';
   }
 
   getDetalleCobroDrawer(): string {
@@ -162,10 +163,19 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
     return `Mesa pendiente de cobro en caja`;
   }
 
+  getEfectivoSolicitado(): { total: number; pagaCon: number; cambio: number | null } | null {
+    const pedido = this.mesa?.pedidos?.[0];
+    if (pedido?.metodoPagoPreferido?.toUpperCase() !== 'EFECTIVO' || pedido.montoPagaCon == null) return null;
+    const total = Number(pedido.total);
+    const pagaCon = Number(pedido.montoPagaCon);
+    if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(pagaCon) || pagaCon <= 0) return null;
+    return { total, pagaCon, cambio: pagaCon >= total ? Math.round((pagaCon - total) * 100) / 100 : null };
+  }
+
   getSubtextoCobroDrawer(): string {
     const p = (this.mesa as any)?.pedidos?.[0];
     if (p?.metodoPagoPreferido?.toUpperCase() === 'EFECTIVO' && p?.montoPagaCon) {
-      return `El comensal declaró su billete desde su teléfono. Acércate con la pre-cuenta y el cambio preparado en mano.`;
+      return `El cliente indicó el monto que entregará. Prepara el cambio y acércate a la mesa.`;
     }
     if (p?.metodoPagoPreferido?.toUpperCase() === 'QR') {
       return `El comensal solicitó pagar por QR. Valida la transferencia bancaria y confirma el cobro.`;
@@ -917,7 +927,7 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
     this.pedidoParaCobro.set({
       pedidoId,
       mesaNumero: this.mesa.numero,
-      meseroNombre: this.activeMeseroNombre() || 'Don Roberto',
+      meseroNombre: this.activeMeseroNombre() || 'Sin asignar',
       items,
       subtotal: this.getComandaTotal(),
       metodoPagoPreferido: metodoPref,

@@ -138,7 +138,7 @@
             role="button"
           >
             <!-- Cinta de Alerta Superior (Si llama al Garzón) -->
-            @if (mesasLlamando().has(mesa.numero)) {
+            @if (mesasLlamando().has(mesa.numero) && mesa.estado !== 'POR_COBRAR') {
               <div class="mesa-top-ribbon-alert" (click)="atenderMesero(mesa.numero, $event)">
                 <lucide-icon name="bell-ring" [size]="12"></lucide-icon>
                 <span>Llamada</span>
@@ -361,11 +361,15 @@
                         <div class="cobro-cash-breakdown">
                           <div class="cash-stat">
                             <span class="stat-lbl">Paga con</span>
-                            <strong class="stat-val">Bs. {{ cobro.pagaCon | number:'1.0-2' }}</strong>
+                            <strong class="stat-val">Bs. {{ cobro.pagaCon | number:'1.2-2' }}</strong>
                           </div>
                           <div class="cash-stat highlight-change">
-                            <span class="stat-lbl">Llevar cambio</span>
-                            <strong class="stat-val change-val">Bs. {{ cobro.cambio | number:'1.2-2' }}</strong>
+                            <span class="stat-lbl">Cambio estimado</span>
+                            @if (cobro.cambio !== null) {
+                              <strong class="stat-val change-val">{{ cobro.cambio === 0 ? 'Monto exacto' : ('Bs. ' + (cobro.cambio | number:'1.2-2')) }}</strong>
+                            } @else {
+                              <strong class="stat-val">Revisar cuenta</strong>
+                            }
                           </div>
                         </div>
                       } @else if (cobro.metodo === 'QR') {
@@ -400,7 +404,7 @@
                         title="Consultar comanda informativa y platos de la mesa"
                       >
                         <lucide-icon name="file-text" [size]="14"></lucide-icon>
-                        <span>Ver Comanda</span>
+                        <span>Ver cuenta</span>
                       </button>
                     }
 

@@ -1,10 +1,10 @@
 /* Ocultar flechas numéricas predeterminadas del navegador webkit/firefox */
-input[type=number]::-webkit-inner-spin-button, 
-input[type=number]::-webkit-outer-spin-button { 
+.caja-modal input[type=number]::-webkit-inner-spin-button,
+.caja-modal input[type=number]::-webkit-outer-spin-button {
   -webkit-appearance: none !important; 
   margin: 0 !important; 
 }
-input[type=number] {
+.caja-modal input[type=number] {
   -moz-appearance: textfield !important;
 }
 
@@ -130,7 +130,7 @@ input[type=number] {
   min-height: 0 !important;
 }
 
-.section-label {
+.caja-modal .section-label {
   font-family: sans-serif !important;
   font-size: 0.76rem !important;
   font-weight: 800 !important;
@@ -686,5 +686,43 @@ input[type=number] {
       font-size: 0.84rem;
     }
   }
+}
+
+/* Caja: información anunciada y dinero recibido son datos distintos. */
+.caja-modal .caja-header { padding: 19px 24px !important; }
+.caja-modal .caja-mesa-tag { display: inline-block !important; margin-top: 5px !important; color: #cdb98d !important; }
+.caja-modal .caja-resumen, .caja-modal .caja-pago { padding: 22px 24px !important; }
+.caja-modal .caja-pago { gap: 14px !important; }
+.caja-modal .resumen-items { min-height: 72px !important; max-height: 260px !important; }
+.caja-modal .caja-mesero-row { margin-top: auto !important; }
+.caja-modal .metodo-selector .metodo-btn { min-height: 68px !important; flex-direction: row !important; }
+.caja-modal .metodo-selector .metodo-btn:disabled { opacity: .55 !important; cursor: wait !important; }
+.caja-modal .cash-announced { box-sizing: border-box; display: flex; align-items: flex-start; gap: 9px; padding: 11px 12px; background: #292219; border: 1px solid #58472e; border-radius: 10px; color: #d8c9b4; font-size: .8rem; line-height: 1.45; }
+.caja-modal .cash-announced lucide-icon { flex: 0 0 auto; color: #d8b866; }
+.caja-modal .cash-announced strong { color: #f5e7c9; }
+.caja-modal .cash-difference { display: flex; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid #a87837; border-radius: 10px; background: #342519; color: #f2dbc0; }
+.caja-modal .cash-difference-heading { display: flex; align-items: center; gap: 8px; color: #f0c272; font-size: .84rem; }
+.caja-modal .cash-difference p { margin: 0; font-size: .78rem; line-height: 1.45; }
+.caja-modal .cash-difference-confirm { display: flex; align-items: center; gap: 9px; padding-top: 4px; font-size: .79rem; font-weight: 700; line-height: 1.4; cursor: pointer; }
+.caja-modal .cash-difference-confirm input { width: 19px; height: 19px; flex: 0 0 auto; accent-color: #e5c158; }
+.caja-modal .cash-input-group .amount-display-box { box-sizing: border-box !important; padding: 15px !important; justify-content: flex-start !important; }
+.caja-modal .cash-input-group .amount-display-box:focus-within { border-color: #e5c158 !important; box-shadow: 0 0 0 2px rgba(229, 193, 88, .18) !important; }
+.caja-modal .cash-input-group .amount-display-box .cash-input-large { text-align: left !important; font-family: inherit !important; font-size: 1.8rem !important; }
+.caja-modal .quick-amounts { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+.caja-modal .quick-amounts .quick-btn { min-height: 44px !important; font-size: .76rem !important; line-height: 1.25 !important; }
+.caja-modal .cambio-display-card { min-height: 56px !important; box-sizing: border-box !important; gap: 12px !important; }
+.caja-modal .caja-close { min-width: 42px !important; min-height: 42px !important; }
+.caja-modal button:focus-visible, .caja-modal input:focus-visible { outline: 2px solid #f3d27c !important; outline-offset: 3px !important; }
+@media (max-width: 700px) {
+  .caja-modal { width: calc(100vw - 20px) !important; max-width: none !important; max-height: 92dvh !important; }
+  .caja-modal .caja-header { padding: 15px 18px !important; flex-shrink: 0 !important; }
+  .caja-modal .caja-title-group h2 { font-size: 1.15rem !important; }
+  .caja-modal .caja-body { display: flex !important; flex-direction: column !important; overflow-y: auto !important; }
+  .caja-modal .caja-resumen, .caja-modal .caja-pago { padding: 17px 18px !important; overflow: visible !important; border-right: 0 !important; }
+  .caja-modal .caja-resumen { border-bottom: 1px solid #3b3027 !important; }
+  .caja-modal .resumen-items { max-height: 150px !important; flex: none !important; }
+  .caja-modal .caja-footer { padding: 12px 18px max(14px, env(safe-area-inset-bottom)) !important; gap: 8px !important; flex-shrink: 0 !important; }
+  .caja-modal .caja-footer .caja-cancel-btn { padding: 12px 16px !important; }
+  .caja-modal .caja-footer .caja-confirm-btn { min-height: 48px !important; }
 }
 

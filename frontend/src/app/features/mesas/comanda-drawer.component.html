@@ -51,7 +51,7 @@
         <section class="solicitud-pago-banner animate-fade-in">
           <div class="sp-icon-col">
             <div class="sp-bell-pulse">
-              <lucide-icon [name]="getMetodoPagoSolicitado() === 'QR' ? 'qr-code' : 'banknote'" [size]="20"></lucide-icon>
+              <lucide-icon [name]="getMetodoPagoSolicitado() === 'QR' ? 'qr-code' : (getMetodoPagoSolicitado() === 'EFECTIVO' ? 'banknote' : 'receipt')" [size]="20"></lucide-icon>
             </div>
           </div>
           <div class="sp-text-col">
@@ -59,9 +59,16 @@
               <span class="sp-pill-cuenta">{{ llamadaActiva ? 'SOLICITUD DE CUENTA' : 'PRE-CUENTA EMITIDA' }}</span>
               <span class="sp-pill-metodo">{{ getMetodoPagoSolicitado() }}</span>
             </div>
-            <strong class="sp-headline">
-              {{ getDetalleCobroDrawer() }}
-            </strong>
+            @if (getEfectivoSolicitado(); as efectivo) {
+              <strong class="sp-headline">El cliente pagará en efectivo</strong>
+              <div class="drawer-cash-details">
+                <div><span>Total</span><strong>Bs. {{ efectivo.total | number:'1.2-2' }}</strong></div>
+                <div><span>Entrega</span><strong>Bs. {{ efectivo.pagaCon | number:'1.2-2' }}</strong></div>
+                <div class="drawer-cash-change"><span>Cambio estimado</span><strong>{{ efectivo.cambio === null ? 'Revisar cuenta' : (efectivo.cambio === 0 ? 'Monto exacto' : ('Bs. ' + (efectivo.cambio | number:'1.2-2'))) }}</strong></div>
+              </div>
+            } @else {
+              <strong class="sp-headline">{{ getDetalleCobroDrawer() }}</strong>
+            }
             <p class="sp-sub">
               {{ getSubtextoCobroDrawer() }}
             </p>

@@ -906,24 +906,24 @@ const subMeseroAtendido = this.socketService
     else if (l?.motivo?.toLowerCase().includes('efectivo')) metodo = 'EFECTIVO';
 
     let pagaCon: number | null = null;
-    if (p?.montoPagaCon) {
+    if (p?.montoPagaCon != null && Number.isFinite(Number(p.montoPagaCon)) && Number(p.montoPagaCon) > 0) {
       pagaCon = Number(p.montoPagaCon);
-    } else if (l?.motivo) {
+    } else if (metodo === 'EFECTIVO' && l?.motivo) {
       const match = l.motivo.match(/Bs\.?\s*(\d+(?:\.\d+)?)/i);
       if (match) pagaCon = parseFloat(match[1]);
     }
 
     let cambio: number | null = null;
-    if (metodo === 'EFECTIVO' && pagaCon !== null) {
-      cambio = Math.max(0, pagaCon - subtotal);
+    if (metodo === 'EFECTIVO' && pagaCon !== null && subtotal > 0 && pagaCon >= subtotal) {
+      cambio = Math.round((pagaCon - subtotal) * 100) / 100;
     }
 
     let motivoTexto = 'Pre-cuenta solicitada';
     if (metodo === 'EFECTIVO') {
       if (pagaCon && cambio !== null) {
-        motivoTexto = `Pago en efectivo • Billete Bs. ${pagaCon.toFixed(2)}`;
+        motivoTexto = `Pago en efectivo • Entrega Bs. ${pagaCon.toFixed(2)}`;
       } else {
-        motivoTexto = 'Pago en efectivo (monto exacto)';
+        motivoTexto = 'Consultar el monto con el cliente';
       }
     } else if (metodo === 'QR') {
       motivoTexto = 'Pago por código QR Simple';

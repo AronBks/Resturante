@@ -49,19 +49,15 @@ export class CajaCobroComponent implements OnDestroy {
     this.qrSipData.set(null);
     this.errorQrSip.set('');
     this.estadoQrSip.set('PENDIENTE');
+    this.montoDiferenteConfirmado.set(null);
     if (val) {
       if (val.metodoPagoPreferido?.toUpperCase() === 'QR') {
         this.metodoPago.set('QR');
-        this.generarQrSip();
       } else {
         this.metodoPago.set('EFECTIVO');
       }
 
-      if (val.montoPagaCon && Number(val.montoPagaCon) >= val.subtotal) {
-        this.montoRecibido.set(Number(val.montoPagaCon));
-      } else {
-        this.montoRecibido.set(val.subtotal);
-      }
+      this.montoRecibido.set(null);
     }
   }
   get pedido() {
@@ -73,7 +69,8 @@ export class CajaCobroComponent implements OnDestroy {
 
   // ── Signals de Estado ──
   metodoPago = signal<'EFECTIVO' | 'QR'>('EFECTIVO');
-  montoRecibido = signal<number>(0);
+  montoRecibido = signal<number | null>(null);
+  montoDiferenteConfirmado = signal<number | null>(null);
   isProcessing = signal(false);
   errorMsg = signal('');
 
@@ -103,13 +100,26 @@ export class CajaCobroComponent implements OnDestroy {
 
   cambioCalculado = computed(() => {
     if (this.metodoPago() !== 'EFECTIVO') return 0;
-    return Math.max(0, this.montoRecibido() - this.totalConDescuento());
+    return Math.max(0, Math.round(((this.montoRecibido() ?? 0) - this.totalConDescuento()) * 100) / 100);
   });
 
   esMontoSuficiente = computed(() => {
     if (this.metodoPago() !== 'EFECTIVO') return true;
-    return this.montoRecibido() >= this.totalConDescuento();
+    const monto = this.montoRecibido();
+    const total = this.totalConDescuento();
+    return monto !== null && Number.isFinite(monto) && Number.isFinite(total) && total > 0 && monto >= total && monto <= 99999999.99 && Math.abs(monto * 100 - Math.round(monto * 100)) < 1e-7;
   });
+
+  hayDiferenciaEfectivo = computed(() => {
+    const pedido = this.pedidoSignal();
+    const monto = this.montoRecibido();
+    const anunciado = pedido?.montoPagaCon;
+    return this.metodoPago() === 'EFECTIVO' && pedido?.metodoPagoPreferido?.toUpperCase() === 'EFECTIVO' &&
+      anunciado != null && Number.isFinite(Number(anunciado)) && this.esMontoSuficiente() && monto !== null &&
+      Math.round(monto * 100) !== Math.round(Number(anunciado) * 100);
+  });
+
+  diferenciaValidada = computed(() => !this.hayDiferenciaEfectivo() || this.montoDiferenteConfirmado() === this.montoRecibido());
 
 
   private qrPollingIntervalId: ReturnType<typeof setInterval> | null = null;
@@ -132,7 +142,7 @@ export class CajaCobroComponent implements OnDestroy {
         !this.isOpen ||
         !this.pedidoSignal() ||
         this.metodoPago() !== 'QR' ||
-        this.estadoQrSip() !== 'PENDIENTE' ||
+        !['PENDIENTE', 'DESCONOCIDO'].includes(this.estadoQrSip()) ||
         !this.qrSipData()?.alias
       ) {
         this.detenerPollingQrSip();
@@ -146,12 +156,11 @@ export class CajaCobroComponent implements OnDestroy {
 
   // ── Acciones ──
   seleccionarMetodo(metodo: 'EFECTIVO' | 'QR') {
+    this.montoDiferenteConfirmado.set(null);
     this.metodoPago.set(metodo);
     this.errorMsg.set('');
     if (metodo === 'QR') {
-      if (!this.qrSipData() && !this.cargandoQrSip()) {
-        this.generarQrSip();
-      } else if (this.estadoQrSip() === 'PENDIENTE') {
+      if (this.qrSipData() && ['PENDIENTE', 'DESCONOCIDO'].includes(this.estadoQrSip())) {
         this.iniciarPollingQrSip();
       }
     } else {
@@ -160,6 +169,7 @@ export class CajaCobroComponent implements OnDestroy {
   }
 
   generarQrSip() {
+    if (this.cargandoQrSip() || this.qrSipData()) return;
     const p = this.pedidoSignal();
     const monto = Number((p?.subtotal ?? 0).toFixed(2));
     if (monto <= 0) {
@@ -183,11 +193,11 @@ export class CajaCobroComponent implements OnDestroy {
           const data = res?.data ?? res;
           const estado = (data?.estado || 'PENDIENTE').toUpperCase();
           this.qrSipData.set(data);
-          this.estadoQrSip.set(estado);
+          this.estadoQrSip.set(data?.pagado ? 'PAGADO' : estado);
           this.cargandoQrSip.set(false);
           if (data?.pagado || estado === 'PAGADO') {
             this.detenerPollingQrSip();
-          } else if (estado === 'PENDIENTE') {
+          } else if (estado === 'PENDIENTE' || estado === 'DESCONOCIDO') {
             this.iniciarPollingQrSip();
           }
         },
@@ -205,8 +215,9 @@ export class CajaCobroComponent implements OnDestroy {
     const alias = this.qrSipData()?.alias;
     if (!alias) return;
 
+    if (this.verificandoQrSip()) return;
+    this.verificandoQrSip.set(true);
     if (!silencioso) {
-      this.verificandoQrSip.set(true);
       this.errorQrSip.set('');
     }
 
@@ -216,7 +227,7 @@ export class CajaCobroComponent implements OnDestroy {
         next: (res) => {
           const data = res?.data ?? res;
           const estado = (data?.estadoActual || 'PENDIENTE').toUpperCase();
-          this.estadoQrSip.set(estado);
+          this.estadoQrSip.set(data?.pagado ? 'PAGADO' : estado);
           const actual = this.qrSipData();
           if (actual) {
             this.qrSipData.set({
@@ -231,9 +242,6 @@ export class CajaCobroComponent implements OnDestroy {
           this.verificandoQrSip.set(false);
           if (data?.pagado || estado === 'PAGADO') {
             this.detenerPollingQrSip();
-            if (!this.isProcessing()) {
-              this.confirmarPago();
-            }
           } else if (estado !== 'PENDIENTE') {
             this.detenerPollingQrSip();
           }
@@ -250,15 +258,27 @@ export class CajaCobroComponent implements OnDestroy {
   }
 
   onMontoInput(value: string) {
-    this.montoRecibido.set(parseFloat(value) || 0);
+    this.establecerMonto(value.trim() === '' ? null : Number(value));
+  }
+
+  establecerMonto(monto: number | null) {
+    this.montoDiferenteConfirmado.set(null);
+    this.montoRecibido.set(monto);
+  }
+
+  confirmarDiferencia(confirmada: boolean) {
+    this.montoDiferenteConfirmado.set(confirmada ? this.montoRecibido() : null);
   }
 
 
-
   confirmarPago() {
-    if (!this.pedido) return;
+    if (!this.pedido || this.isProcessing()) return;
     if (!this.esMontoSuficiente()) {
-      this.errorMsg.set('El monto recibido es insuficiente.');
+      this.errorMsg.set('Ingresa el monto recibido, igual o mayor al total y con hasta dos decimales.');
+      return;
+    }
+    if (!this.diferenciaValidada()) {
+      this.errorMsg.set('Confirma el monto recibido antes de registrar el cobro.');
       return;
     }
 
@@ -283,9 +303,8 @@ export class CajaCobroComponent implements OnDestroy {
       },
       error: (err) => {
         this.isProcessing.set(false);
-        this.errorMsg.set(
-          err.error?.message || err.error?.data?.message || 'Error al procesar el pago.',
-        );
+        const mensaje = err.error?.message || err.error?.data?.message || 'Error al procesar el pago.';
+        this.errorMsg.set(Array.isArray(mensaje) ? mensaje.join(' ') : mensaje);
       },
     });
   }
@@ -300,7 +319,8 @@ export class CajaCobroComponent implements OnDestroy {
   private resetState() {
     this.detenerPollingQrSip();
     this.metodoPago.set('EFECTIVO');
-    this.montoRecibido.set(0);
+    this.montoRecibido.set(null);
+    this.montoDiferenteConfirmado.set(null);
     this.errorMsg.set('');
   }
 }

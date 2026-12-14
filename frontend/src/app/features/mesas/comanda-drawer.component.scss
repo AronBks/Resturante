@@ -2580,6 +2580,35 @@
   }
 }
 
+.drawer-cash-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.drawer-cash-details > div {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(229, 193, 88, .16);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, .2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.drawer-cash-details span { color: #c0b5a5; font-size: .72rem; }
+.drawer-cash-details strong { color: #f6efe4; font-size: .87rem; overflow-wrap: anywhere; }
+.drawer-cash-details .drawer-cash-change { grid-column: 1 / -1; background: rgba(52, 168, 110, .1); border-color: rgba(96, 180, 115, .25); }
+.drawer-cash-details .drawer-cash-change strong { color: #a6dbae; }
+
+.solicitud-pago-banner { align-items: flex-start; animation: none; box-shadow: none; }
+.solicitud-pago-banner .sp-text-col .sp-headline { white-space: normal; }
+.solicitud-pago-banner .sp-text-col .sp-sub { font-size: .75rem; line-height: 1.4; }
+.quick-actions-bar:has(.qa-btn:only-child) { grid-template-columns: 1fr; }
+@media (max-width: 640px) {
+  .solicitud-pago-banner .sp-action-col .btn-cobrar-directo-banner { min-height: 42px; justify-content: center; width: 100%; }
+}
+
 /* Catálogo de servicio: controles cómodos para teléfono y tableta. */
 .catalog-feedback {
   display: flex;
