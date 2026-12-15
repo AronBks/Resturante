@@ -364,7 +364,7 @@ export interface MiembroEquipo {
                   type="email"
                   [(ngModel)]="nuevoUsuario.email"
                   name="email"
-                  placeholder="Ej: marcelo@tukuypaj.com"
+                  placeholder="Ej: marcelo.quiroga@tukuypaj.com"
                   required
                   class="form-input"
                 />

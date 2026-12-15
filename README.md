@@ -689,7 +689,7 @@ El seeder inicial (`npm run db:seed`) aprovisiona los siguientes perfiles de pru
 
 | Rol | Correo Electrónico | Contraseña | Destino y Alcance Operativo |
 |---|---|:---:|---|
-| **ADMIN** | `admin@tukuypaj.com` | `admin123` | Control total del sistema, configuración, carta, personal y caja |
+| **ADMIN** | `dumar.foronda@tukuypaj.com` | `admin123` | Control total del sistema, configuración, carta, personal y caja |
 | **CHEF** | `cocina@tukuypaj.com` | `cocina123` | Acceso directo a KDS Pase & Despacho y consulta de recetas |
 | **CAJERO** | `caja@tukuypaj.com` | `caja123` | Turnos de caja, cobro en efectivo y validación de transferencias QR |
 | **MESERO** | `mesero@tukuypaj.com` | `mesero123` | Mapa de salón, comanda drawer, atención de llamadas y entrega de cuenta |

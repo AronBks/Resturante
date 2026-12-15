@@ -26,13 +26,13 @@ async function main() {
     data: [
       {
         nombre: 'Dumar Foronda Heredia',
-        email: 'admin@tukuypaj.com',
+        email: 'dumar.foronda@tukuypaj.com',
         passwordHash: await bcrypt.hash('admin123', salt),
         rol: RolUsuario.ADMIN,
       },
       {
         nombre: 'Carlos Condori Vargas',
-        email: 'carlos@tukuypaj.com',
+        email: 'carlos.condori@tukuypaj.com',
         passwordHash: await bcrypt.hash('mesero123', salt),
         rol: RolUsuario.MESERO,
       },
@@ -49,14 +49,14 @@ async function main() {
         rol: RolUsuario.MESERO,
       },
       {
-        nombre: 'Chef Miguel Ángel Torres',
-        email: 'chef.miguel@tukuypaj.com',
+        nombre: 'Miguel Ángel Torres',
+        email: 'miguel.torres@tukuypaj.com',
         passwordHash: await bcrypt.hash('chef123', salt),
         rol: RolUsuario.CHEF,
       },
       {
         nombre: 'Ana Belén Rojas',
-        email: 'cajera.ana@tukuypaj.com',
+        email: 'ana.rojas@tukuypaj.com',
         passwordHash: await bcrypt.hash('cajero123', salt),
         rol: RolUsuario.CAJERO,
       },
@@ -72,7 +72,7 @@ async function main() {
   console.log('✅ Usuarios creados (6)');
 
   // ── 2. MESAS (15 Mesas en Salón — 5 por cada mesero) ──
-  const carlos = await prisma.usuario.findUnique({ where: { email: 'carlos@tukuypaj.com' } });
+  const carlos = await prisma.usuario.findUnique({ where: { email: 'carlos.condori@tukuypaj.com' } });
   const luis = await prisma.usuario.findUnique({ where: { email: 'luis.quispe@tukuypaj.com' } });
   const valeria = await prisma.usuario.findUnique({ where: { email: 'valeria.arce@tukuypaj.com' } });
 
@@ -434,9 +434,9 @@ async function main() {
   console.log('  📋 7 Platos | 7 Caldos | 11 Bebidas');
   console.log('════════════════════════════════════════════\n');
   console.log('  🔑 Credenciales:');
-  console.log('     admin@tukuypaj.com / admin123');
-  console.log('     cajera.ana@tukuypaj.com / cajero123');
-  console.log('     chef.miguel@tukuypaj.com / chef123');
+  console.log('     dumar.foronda@tukuypaj.com / admin123');
+  console.log('     ana.rojas@tukuypaj.com / cajero123');
+  console.log('     miguel.torres@tukuypaj.com / chef123');
 }
 
 main()
