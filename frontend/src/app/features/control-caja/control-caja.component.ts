@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import { Component, inject, OnInit, OnDestroy, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -41,7 +42,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   private socketService = inject(SocketService);
   private authService = inject(AuthService);
 
-  private readonly baseUrl = 'http://localhost:3000/api';
+  private readonly baseUrl = `${backendOrigin()}/api`;
   private subscriptions = new Subscription();
 
   // ── Pestañas de Vista ──

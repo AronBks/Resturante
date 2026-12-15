@@ -18,6 +18,8 @@
     "build:backend": "npm run build --workspace=backend",
     "build:frontend": "npm run build --workspace=frontend",
     "build:client": "npm run build:client --workspace=frontend",
+    "build:render": "npm run db:generate && npm run build:backend && npm run build --workspace=frontend -- --base-href=/panel/ && npm run build:client --workspace=frontend -- --base-href=/cliente/",
+    "start:render": "node -e \"if (process.env.DEMO_MODE !== 'true') { console.error('DEMO_MODE=true es obligatorio'); process.exit(1); }\" && npm run prisma:migrate:prod --workspace=backend && npm run prisma:seed --workspace=backend && npm run start:prod --workspace=backend",
     "db:generate": "npm run prisma:generate --workspace=backend",
     "db:migrate": "npm run prisma:migrate --workspace=backend",
     "db:seed": "npm run prisma:seed --workspace=backend",

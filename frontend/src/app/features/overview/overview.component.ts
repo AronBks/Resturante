@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import { Component, OnInit, OnDestroy, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -20,7 +21,7 @@ export class DashboardOverviewComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
   private socketService = inject(SocketService);
   private router = inject(Router);
-  private readonly baseUrl = 'http://localhost:3000/api';
+  private readonly baseUrl = `${backendOrigin()}/api`;
 
   user = this.authService.currentUserSignal;
 

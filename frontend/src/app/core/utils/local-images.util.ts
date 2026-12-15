@@ -1,9 +1,6 @@
+import { backendOrigin } from '../../backend-origin';
 function getLocalBackendOrigin(): string {
-  const host =
-    typeof window !== 'undefined' && window.location?.hostname
-      ? window.location.hostname
-      : 'localhost';
-  return `http://${host}:3000`;
+  return backendOrigin();
 }
 
 export const LOCAL_DISHES_MAP: Record<string, string> = {

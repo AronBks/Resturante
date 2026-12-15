@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -1796,7 +1797,7 @@ export interface MiembroEquipo {
 export class UsuariosComponent implements OnInit {
   private http = inject(HttpClient);
   private authService = inject(AuthService);
-  private readonly baseUrl = 'http://localhost:3000/api';
+  private readonly baseUrl = `${backendOrigin()}/api`;
 
   readonly RolUsuario = RolUsuario;
 

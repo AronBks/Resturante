@@ -1,3 +1,4 @@
+import { backendOrigin } from '../backend-origin';
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { PlatoPublico, VariantePublica } from './carta-publica.service';
@@ -40,7 +41,7 @@ import { SocketPublicoService } from './socket-publico.service';
 export class CarritoService {
   private readonly http = inject(HttpClient);
   private readonly socketPublico = inject(SocketPublicoService);
-  private readonly apiUrl = 'http://localhost:3000/api/pedidos';
+  private readonly apiUrl = `${backendOrigin()}/api/pedidos`;
 
   // ── Estado reactivo del carrito ──
   items = signal<ItemCarrito[]>([]);

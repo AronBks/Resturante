@@ -4,6 +4,21 @@ import * as bcrypt from 'bcrypt';
 const prisma = new PrismaClient();
 
 async function main() {
+  const demo = process.env.DEMO_MODE === 'true';
+  const demoPassword = process.env.DEMO_SEED_PASSWORD || '';
+  if (demo) {
+    if (demoPassword.length < 12) throw new Error('DEMO_SEED_PASSWORD debe tener al menos 12 caracteres.');
+    const [usuarios, ...otros] = await Promise.all([
+      prisma.usuario.count(), prisma.pedido.count(), prisma.mesa.count(), prisma.plato.count(),
+      prisma.transaccion.count(), prisma.caja.count(), prisma.detallePedido.count(),
+      prisma.variantePlato.count(), prisma.categoriaPlato.count(), prisma.qrPago.count(), prisma.factura.count(),
+    ]);
+    if (usuarios > 0) {
+      console.log('La base de demostración ya está inicializada; se conservan los datos existentes.');
+      return;
+    }
+    if (otros.some((cantidad) => cantidad > 0)) throw new Error('La base no está vacía; no se ejecutará el seed destructivo.');
+  }
   console.log('🌱 Iniciando seed oficial — Peña Restaurant Tukuypaj...\n');
 
   // ── Limpieza previa ──
@@ -27,37 +42,37 @@ async function main() {
       {
         nombre: 'Dumar Foronda Heredia',
         email: 'dumar.foronda@tukuypaj.com',
-        passwordHash: await bcrypt.hash('admin123', salt),
+        passwordHash: await bcrypt.hash(demo ? demoPassword : 'admin123', salt),
         rol: RolUsuario.ADMIN,
       },
       {
         nombre: 'Carlos Condori Vargas',
         email: 'carlos.condori@tukuypaj.com',
-        passwordHash: await bcrypt.hash('mesero123', salt),
+        passwordHash: await bcrypt.hash(demo ? demoPassword : 'mesero123', salt),
         rol: RolUsuario.MESERO,
       },
       {
         nombre: 'Luis Fernando Quispe',
         email: 'luis.quispe@tukuypaj.com',
-        passwordHash: await bcrypt.hash('mesero123', salt),
+        passwordHash: await bcrypt.hash(demo ? demoPassword : 'mesero123', salt),
         rol: RolUsuario.MESERO,
       },
       {
         nombre: 'Valeria Arce Vargas',
         email: 'valeria.arce@tukuypaj.com',
-        passwordHash: await bcrypt.hash('mesero123', salt),
+        passwordHash: await bcrypt.hash(demo ? demoPassword : 'mesero123', salt),
         rol: RolUsuario.MESERO,
       },
       {
         nombre: 'Miguel Ángel Torres',
         email: 'miguel.torres@tukuypaj.com',
-        passwordHash: await bcrypt.hash('chef123', salt),
+        passwordHash: await bcrypt.hash(demo ? demoPassword : 'chef123', salt),
         rol: RolUsuario.CHEF,
       },
       {
         nombre: 'Ana Belén Rojas',
         email: 'ana.rojas@tukuypaj.com',
-        passwordHash: await bcrypt.hash('cajero123', salt),
+        passwordHash: await bcrypt.hash(demo ? demoPassword : 'cajero123', salt),
         rol: RolUsuario.CAJERO,
       },
       {
@@ -433,10 +448,12 @@ async function main() {
   console.log('  🎭 Peña Tukuypaj — Carta Oficial Cargada');
   console.log('  📋 7 Platos | 7 Caldos | 11 Bebidas');
   console.log('════════════════════════════════════════════\n');
-  console.log('  🔑 Credenciales:');
-  console.log('     dumar.foronda@tukuypaj.com / admin123');
-  console.log('     ana.rojas@tukuypaj.com / cajero123');
-  console.log('     miguel.torres@tukuypaj.com / chef123');
+  if (!demo) {
+    console.log('  🔑 Credenciales:');
+    console.log('     dumar.foronda@tukuypaj.com / admin123');
+    console.log('     ana.rojas@tukuypaj.com / cajero123');
+    console.log('     miguel.torres@tukuypaj.com / chef123');
+  }
 }
 
 main()

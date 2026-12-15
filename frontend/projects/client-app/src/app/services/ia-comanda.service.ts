@@ -1,3 +1,4 @@
+import { backendOrigin } from '../backend-origin';
 // ============================================================
 // IaComandaService — Asistente Virtual "Tukuy IA" (Google Gemini)
 //
@@ -37,7 +38,7 @@ export interface ResultadoIA {
 @Injectable({ providedIn: 'root' })
 export class IaComandaService {
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'http://localhost:3000/api/pedidos';
+  private readonly apiUrl = `${backendOrigin()}/api/pedidos`;
 
   // ── Estado reactivo ──
   loading = signal(false);

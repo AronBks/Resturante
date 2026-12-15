@@ -14,8 +14,10 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
+import { allowDemoSocketRequest } from '../../common/demo-access';
 
 @WebSocketGateway({
+  allowRequest: allowDemoSocketRequest,
   namespace: '/publica',
   cors: {
     origin: '*',

@@ -10,8 +10,10 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Logger } from '@nestjs/common';
 import { RolUsuario } from '@prisma/client';
+import { allowDemoSocketRequest } from '../../common/demo-access';
 
 @WebSocketGateway({
+  allowRequest: allowDemoSocketRequest,
   cors: {
     origin: '*',
   },

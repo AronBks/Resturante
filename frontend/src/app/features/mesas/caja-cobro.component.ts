@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import {
   Component,
   Input,
@@ -38,7 +39,7 @@ import { LucideAngularModule } from 'lucide-angular';
 })
 export class CajaCobroComponent implements OnDestroy {
   private http = inject(HttpClient);
-  private readonly baseUrl = 'http://localhost:3000/api';
+  private readonly baseUrl = `${backendOrigin()}/api`;
 
   // Exponer encodeURIComponent para usarlo en la plantilla
   encodeURIComponent = encodeURIComponent;

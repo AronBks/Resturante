@@ -1,3 +1,4 @@
+import { backendOrigin } from '../backend-origin';
 // ============================================================
 // TukuyIaService — Integración de Tukuy IA y Backend Gastronómico
 // Peña Restaurant Tukuypaj — Cochabamba, Bolivia
@@ -122,7 +123,7 @@ export class TukuyIaService {
 
   // Webhook de Producción n8n
   readonly webhookUrl = 'https://bkshunt.app.n8n.cloud/webhook/97a070a7-8e60-4aad-b51f-60b8ef3a75a4';
-  readonly apiUrl = 'http://localhost:3000/api/pedidos';
+  readonly apiUrl = `${backendOrigin()}/api/pedidos`;
 
   /**
    * Envía el mensaje del comensal directamente al motor propio de Tukuy IA

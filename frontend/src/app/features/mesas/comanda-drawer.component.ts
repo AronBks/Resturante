@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import {
   Component,
   Input,
@@ -80,7 +81,7 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
   private http = inject(HttpClient);
   private socketService = inject(SocketService);
   public readonly authService = inject(AuthService);
-  private readonly baseUrl = 'http://localhost:3000/api';
+  private readonly baseUrl = `${backendOrigin()}/api`;
   private wsSubs: Subscription[] = [];
 
   @Input() mesa: Mesa | null = null;

@@ -1,3 +1,4 @@
+import { backendOrigin } from '../backend-origin';
 // ============================================================
 // SocketPublicoService — WebSocket Público (Sin JWT)
 //
@@ -25,7 +26,7 @@ export class SocketPublicoService implements OnDestroy {
 
   constructor() {
     // Conexión al namespace público — SIN autenticación JWT
-    this.socket = io('http://localhost:3000/publica', {
+    this.socket = io(`${backendOrigin()}/publica`, {
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 3000,

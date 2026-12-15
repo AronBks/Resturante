@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import { Component, OnInit, OnDestroy, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -1453,7 +1454,7 @@ export class CocinaComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
   private socketService = inject(SocketService);
 
-  private readonly baseUrl = 'http://localhost:3000/api';
+  private readonly baseUrl = `${backendOrigin()}/api`;
 
   tabActiva = signal<'activas' | 'despachadas'>('activas');
   pedidos = signal<Pedido[]>([]);

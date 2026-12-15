@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import {
   Component,
   OnInit,
@@ -62,7 +63,7 @@ export class MesasComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly socketService = inject(SocketService);
   public readonly authService = inject(AuthService);
-  private readonly baseUrl = 'http://localhost:3000/api';
+  private readonly baseUrl = `${backendOrigin()}/api`;
 
   // ── Signals de Estado Principal ──
   mesas = signal<Mesa[]>([]);

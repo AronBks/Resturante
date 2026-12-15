@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import { Component, OnInit, OnDestroy, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -3668,7 +3669,7 @@ export class CartaComponent implements OnInit, OnDestroy {
   currentUser = computed(() => this.authService.currentUserSignal());
   private socketService = inject(SocketService);
   private uploadService = inject(UploadLocalService);
-  private readonly baseUrl = 'http://localhost:3000/api';
+  private readonly baseUrl = `${backendOrigin()}/api`;
 
   isItemAgotado(item: PlatoAdmin): boolean {
     return !item.disponible || (!!item.controlarStock && (item.stockActual == null || item.stockActual <= 0));
@@ -4278,11 +4279,7 @@ export class CartaComponent implements OnInit, OnDestroy {
     const url = this.formPlato.imagenUrl;
     if (!url) return '';
     if (url.startsWith('/public/')) {
-      const host =
-        typeof window !== 'undefined' && window.location?.hostname
-          ? window.location.hostname
-          : 'localhost';
-      return `http://${host}:3000${url}`;
+      return `${backendOrigin()}${url}`;
     }
     return url;
   }

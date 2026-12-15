@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import { Injectable, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -35,7 +36,7 @@ export interface LoginResponse {
   providedIn: 'root',
 })
 export class AuthService {
-  private readonly apiUrl = 'http://localhost:3000/api/auth';
+  private readonly apiUrl = `${backendOrigin()}/api/auth`;
   
   // Usamos Angular Signals para un manejo de estado reactivo y de alto rendimiento
   currentUserSignal = signal<UserProfile | null>(null);

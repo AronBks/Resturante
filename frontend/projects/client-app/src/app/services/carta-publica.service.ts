@@ -1,3 +1,4 @@
+import { backendOrigin } from '../backend-origin';
 // ============================================================
 // CartaPublicaService — Consumo del Menú Digital Público
 //
@@ -42,10 +43,7 @@ export interface CategoriaPublica {
 }
 
 function getLocalBackendOrigin(): string {
-  const host = typeof window !== 'undefined' && window.location?.hostname
-    ? window.location.hostname
-    : 'localhost';
-  return `http://${host}:3000`;
+  return backendOrigin();
 }
 
 export const LOCAL_DISHES_MAP: Record<string, string> = {
@@ -132,7 +130,7 @@ export function resolverImagenLocal(nombre: string, imagenOriginal?: string): st
 @Injectable({ providedIn: 'root' })
 export class CartaPublicaService {
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'http://localhost:3000/api/carta/publica';
+  private readonly apiUrl = `${backendOrigin()}/api/carta/publica`;
 
   // ── Estado reactivo ──
   categorias = signal<CategoriaPublica[]>([]);

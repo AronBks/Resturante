@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import { Component, inject, signal, computed, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -35,7 +36,7 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly http = inject(HttpClient);
   private readonly socketPublico = inject(SocketPublicoService);
-  private readonly baseUrl = 'http://localhost:3000/api';
+  private readonly baseUrl = `${backendOrigin()}/api`;
 
   // Helper para resolver la mesa inicial de manera síncrona
   private static getMesaInicial(): string {

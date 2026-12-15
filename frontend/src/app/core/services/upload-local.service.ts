@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import { Injectable, signal, inject } from '@angular/core';
 import { HttpClient, HttpEventType, HttpRequest } from '@angular/common/http';
 import {
@@ -17,11 +18,7 @@ export class UploadLocalService {
   private readonly http = inject(HttpClient);
 
   private get uploadEndpoint(): string {
-    const host =
-      typeof window !== 'undefined' && window.location?.hostname
-        ? window.location.hostname
-        : 'localhost';
-    return `http://${host}:3000/api/carta/imagen/upload`;
+    return `${backendOrigin()}/api/carta/imagen/upload`;
   }
 
   readonly uploading = signal<boolean>(false);

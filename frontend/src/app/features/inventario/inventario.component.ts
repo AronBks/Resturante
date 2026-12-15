@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -151,7 +152,7 @@ interface Ingrediente {
 })
 export class InventarioComponent implements OnInit {
   private http = inject(HttpClient);
-  private readonly baseUrl = 'http://localhost:3000/api';
+  private readonly baseUrl = `${backendOrigin()}/api`;
 
   ingredientes = signal<Ingrediente[]>([]);
 

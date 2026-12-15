@@ -1,3 +1,4 @@
+import { backendOrigin } from '../backend-origin';
 import { Injectable } from '@angular/core';
 import * as QRCode from 'qrcode';
 
@@ -424,7 +425,7 @@ export class FacturaPdfService {
     const baseCreditoFiscal = subtotal;
 
     const facturaId = factura.id || factura.nroFactura;
-    const pdfUrl = `${window.location.protocol}//${window.location.hostname}:3000/api/caja/factura/${facturaId}/pdf`;
+    const pdfUrl = `${backendOrigin()}/api/caja/factura/${facturaId}/pdf`;
 
     const items = (factura.items && Array.isArray(factura.items) && factura.items.length > 0)
       ? factura.items

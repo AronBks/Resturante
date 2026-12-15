@@ -1,3 +1,4 @@
+import { backendOrigin } from '../../backend-origin';
 import { Injectable, inject, effect, signal } from '@angular/core';
 import { io, Socket } from 'socket.io-client';
 import { AuthService } from './auth.service';
@@ -37,7 +38,7 @@ export class SocketService {
     const token = this.authService.getToken();
     if (!token) return;
 
-    this.socket = io('http://localhost:3000', {
+    this.socket = io(`${backendOrigin()}`, {
       auth: {
         token,
       },
