@@ -24,7 +24,7 @@
   }
 
   <!-- ══════════════════════════════════════════════════════════
-       PANTALLA 1: CUENTA SOLICITADA (ESPERANDO ENTREGA DEL GARZÓN)
+       PANTALLA 1: CUENTA SOLICITADA (ESPERANDO ENTREGA DEL MESERO)
        ══════════════════════════════════════════════════════════ -->
   @if (pantallaActual() === 'esperando-cuenta') {
     <div class="esperando-screen animate-in">
@@ -47,7 +47,7 @@
 
           <h2 class="status-hero-title">Cuenta Solicitada</h2>
           <p class="status-hero-desc">
-            Hemos avisado a nuestro equipo de salón. Tu garzón asignado está preparando tu cuenta y se acerca a tu mesa con el desglose.
+            Hemos avisado a nuestro equipo de salón. Tu mesero asignado está preparando tu cuenta y se acerca a tu mesa con el desglose.
           </p>
 
           <div class="garzon-pill-card">
@@ -55,14 +55,14 @@
               <lucide-icon name="user-check" [size]="20"></lucide-icon>
             </div>
             <div class="garzon-details">
-              <span class="garzon-label">GARZÓN ASIGNADO A TU MESA</span>
+              <span class="garzon-label">MESERO ASIGNADO A TU MESA</span>
               <strong class="garzon-name">{{ meseroAsignado() }}</strong>
             </div>
           </div>
 
           <div class="status-badge-live">
             <span class="pulse-dot"></span>
-            <span>GARZÓN PREPARANDO TU CUENTA 🏃‍♂️</span>
+            <span>MESERO PREPARANDO TU CUENTA 🏃‍♂️</span>
           </div>
         </div>
 
@@ -106,8 +106,8 @@
           <div class="security-text">
             <strong>Protocolo Tradicional de Salón:</strong>
             <p>
-              Por políticas de control y seguridad, el garzón debe entregarte la cuenta impresa en mesa.
-              En cuanto tu garzón registre la entrega física, se desbloquearán las opciones para pagar en <strong>Efectivo</strong> o con <strong>Código QR</strong>.
+              Por políticas de control y seguridad, el mesero debe entregarte la cuenta impresa en mesa.
+              En cuanto tu mesero registre la entrega física, se desbloquearán las opciones para pagar en <strong>Efectivo</strong> o con <strong>Código QR</strong>.
             </p>
           </div>
         </div>
@@ -118,7 +118,7 @@
       <footer class="cierre-footer">
         <button class="btn-llamar-nuevo" (click)="llamarGarzonNuevamente()" id="btn-re-notificar-garzon">
           <lucide-icon name="bell" [size]="18"></lucide-icon>
-          <span>Avisar de nuevo al Garzón</span>
+          <span>Avisar de nuevo al Mesero</span>
         </button>
       </footer>
 
@@ -185,6 +185,20 @@
           <span class="total-pagar-label">Total a pagar</span>
           <strong class="total-pagar-amount">Bs. {{ subtotal() | number:'1.2-2' }}</strong>
         </div>
+      </section>
+
+      <section class="factura-solicitud">
+        <div class="factura-heading"><div><h4>¿Necesitas factura?</h4><p>El personal preparará tu factura física.</p></div>
+          <label class="factura-check"><input type="checkbox" [checked]="solicitarFactura()" (change)="solicitarFactura.set($any($event.target).checked)"> Sí, necesito factura</label>
+        </div>
+        @if (solicitarFactura()) {
+          <div class="factura-fields">
+            <label for="factura-nombre">Nombre o razón social</label>
+            <input id="factura-nombre" type="text" maxlength="120" autocomplete="name" [ngModel]="facturaNombre()" (ngModelChange)="facturaNombre.set($event)" placeholder="Nombre para la factura">
+            <label for="factura-documento">Carnet o NIT</label>
+            <input id="factura-documento" type="text" maxlength="30" autocomplete="off" [ngModel]="facturaDocumento()" (ngModelChange)="facturaDocumento.set($event)" placeholder="Número de documento">
+          </div>
+        }
       </section>
 
       <!-- Selector de Método de Pago -->
@@ -323,7 +337,7 @@
 
     </div>
 
-    <!-- Footer: Confirmar Notificación al Garzón / Caja -->
+    <!-- Footer: Confirmar Notificación al Mesero / Caja -->
     @if (metodoPago() === 'efectivo') { <footer class="cierre-footer payment-footer">
       @if (errorPago()) {
         <div class="error-banner" role="alert">

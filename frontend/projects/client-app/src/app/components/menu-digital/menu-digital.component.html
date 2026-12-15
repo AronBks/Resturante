@@ -5,7 +5,7 @@
 
 <div class="menu-layout">
 
-  <!-- Toast de Servicio Presencial / Garzón en Camino (Hospitality Deluxe) -->
+  <!-- Toast de Servicio Presencial / Mesero en Camino (Hospitality Deluxe) -->
   @if (carritoService.meseroLlamadoStatus() === 'en_camino') {
     <div class="waiter-en-camino-floating-alert animate-bounce-in" id="alert-mesero-en-camino">
       <div class="alert-content">
@@ -18,7 +18,7 @@
             <h4 class="alert-title">Atención en Sala · Mesa {{ mesaNumero() }}</h4>
             <span class="alert-status-pill">En camino</span>
           </div>
-          <p class="alert-desc">Tu solicitud ha sido confirmada. Un garzón se dirige a tu mesa para atenderte.</p>
+          <p class="alert-desc">Tu solicitud ha sido confirmada. Un mesero se dirige a tu mesa para atenderte.</p>
         </div>
       </div>
       <button class="alert-dismiss-btn" (click)="carritoService.meseroLlamadoStatus.set('idle')" title="Cerrar aviso" aria-label="Cerrar">

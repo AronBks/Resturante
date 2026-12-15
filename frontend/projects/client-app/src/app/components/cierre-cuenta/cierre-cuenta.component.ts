@@ -96,6 +96,9 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
   confirmandoPago = signal(false);
   pagoConfirmado = signal(false);
   errorPago = signal<string | null>(null);
+  solicitarFactura = signal(false);
+  facturaNombre = signal('');
+  facturaDocumento = signal('');
   notificacionEnviada = signal(false);
   reciboConfirmado = signal<{ total: number; metodoPago: string; montoRecibido: number; cambio: number; fecha: string | null; nroRecibo: string | null; items: Array<{ nombre: string; cantidad: number; precioUnitario: number }> } | null>(null);
   estadoPagoSinConfirmar = signal(false);
@@ -265,7 +268,7 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
     });
     this.subs.add(subRoute);
 
-    // 4. WebSocket: Escuchar cuando el garzón entrega físicamente la cuenta
+    // 4. WebSocket: Escuchar cuando el mesero entrega físicamente la cuenta
     const subCuentaEntregada = this.socketPublico.onCuentaEntregada().subscribe((ev) => {
       const currentMesa = localStorage.getItem('tukuypaj_mesa_asignada') || this.mesaNumero();
       if (formatearMesaParaBackend(ev?.mesaNumero) === formatearMesaParaBackend(currentMesa)) {
@@ -299,7 +302,7 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
     });
     this.subs.add(subPago);
 
-    // 6. WebSocket: Escuchar si el garzón o admin reabrió la comanda
+    // 6. WebSocket: Escuchar si el mesero o admin reabrió la comanda
     const subReabierta = this.socketPublico.onComandaReabierta().subscribe((ev) => {
       const currentMesa = localStorage.getItem('tukuypaj_mesa_asignada') || this.mesaNumero();
       if (formatearMesaParaBackend(ev?.mesaNumero) === formatearMesaParaBackend(currentMesa)) {
@@ -309,7 +312,7 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
           localStorage.removeItem(`tukuypaj_metodo_pago_${currentMesa}`);
           localStorage.removeItem(`tukuypaj_paga_con_${currentMesa}`);
         } catch (e) {}
-        alert('Tu garzón ha reabierto la comanda. Ya puedes continuar ordenando.');
+        alert('Tu mesero ha reabierto la comanda. Ya puedes continuar ordenando.');
         this.router.navigate(['/carta'], { queryParams: { mesa: currentMesa } });
       }
     });
@@ -391,10 +394,10 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
           }
           this.estadoPagoSinConfirmar.set(false);
 
-          // Si el garzón reabrió la comanda desde su panel operativo:
+          // Si el mesero reabrió la comanda desde su panel operativo:
           if (!p.cuentaSolicitada && !p.cuentaEntregada && p.estado !== 'POR_COBRAR') {
             this.detenerPolling();
-            alert('Tu garzón ha reabierto la comanda. Ya puedes continuar ordenando.');
+            alert('Tu mesero ha reabierto la comanda. Ya puedes continuar ordenando.');
             this.router.navigate(['/carta'], { queryParams: { mesa: currentMesa } });
             return;
           }
@@ -408,10 +411,10 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
     }, 5000);
   }
 
-  // ── Reintentar llamar al garzón ──
+  // ── Reintentar llamar al mesero ──
   llamarGarzonNuevamente(): void {
     this.carritoService.solicitarCuenta(this.mesaNumero()).subscribe({
-      next: () => alert('Aviso reenviado a tu garzón asignado.'),
+      next: () => alert('Aviso reenviado a tu mesero asignado.'),
     });
   }
 
@@ -536,6 +539,10 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
       return;
     }
     if (this.confirmandoPago()) return;
+    if (this.solicitarFactura() && (!this.facturaNombre().trim() || !this.facturaDocumento().trim())) {
+      this.errorPago.set('Completa el nombre o razón social y el carnet o NIT para solicitar la factura.');
+      return;
+    }
     if (!this.metodoPago()) {
       this.errorPago.set('Selecciona un método de pago para continuar.');
       return;
@@ -550,10 +557,11 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
 
     const mesa = this.mesaNumero();
     const metodo = this.metodoPago();
+    const factura = { solicitada: this.solicitarFactura(), nombre: this.facturaNombre().trim(), documento: this.facturaDocumento().trim() };
 
     if (metodo === 'efectivo') {
       const montoPagaCon = this.montoPagaConFinal();
-      this.carritoService.notificarPagoEfectivo(mesa, montoPagaCon).subscribe({
+      this.carritoService.notificarPagoEfectivo(mesa, montoPagaCon, factura).subscribe({
         next: () => {
           this.confirmandoPago.set(false);
           this.notificacionEnviada.set(true);
@@ -572,7 +580,7 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
       });
     } else {
       // Método QR
-      this.carritoService.solicitarCuenta(mesa, 'QR', this.totalConPropina()).subscribe({
+      this.carritoService.solicitarCuenta(mesa, 'QR', this.totalConPropina(), factura).subscribe({
         next: () => {
           this.confirmandoPago.set(false);
           this.notificacionEnviada.set(true);

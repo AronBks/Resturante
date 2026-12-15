@@ -121,7 +121,7 @@
               @if (estado === 'ENTREGADO') {
                 ¡Buen provecho! Pedido entregado en tu mesa.
               } @else if (estado === 'LISTO') {
-                ¡Tu pedido está listo! El garzón lo está llevando a tu mesa.
+                ¡Tu pedido está listo! El mesero lo está llevando a tu mesa.
               } @else {
                 Te avisaremos cuando esté en tu mesa.
               }
@@ -164,7 +164,7 @@
         </div>
       </section>
 
-      <!-- Fila de 2 Botones de Acción Rápida: Añadir algo más y Llamar al Garzón -->
+      <!-- Fila de 2 Botones de Acción Rápida: Añadir algo más y Llamar al Mesero -->
       <div class="action-grid-row">
         <button class="action-grid-btn gold" (click)="anadirAlgoMas()" id="btn-anadir-mas">
           <lucide-icon name="plus-circle" [size]="22" class="grid-btn-icon"></lucide-icon>
@@ -352,7 +352,7 @@
             <span>SOLICITANDO ATENCIÓN...</span>
           } @else if (carritoService.meseroLlamadoStatus() === 'en_camino') {
             <lucide-icon name="concierge-bell" [size]="18"></lucide-icon>
-            <span>GARZÓN EN CAMINO A TU MESA</span>
+            <span>MESERO EN CAMINO A TU MESA</span>
           } @else if (carritoService.meseroLlamadoStatus() === 'success') {
             <lucide-icon name="check-circle" [size]="18"></lucide-icon>
             <span>SOLICITUD ENVIADA · EN ESPERA DE ATENCIÓN</span>

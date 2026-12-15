@@ -189,7 +189,7 @@ export class ChatMeseroComponent implements OnInit, AfterViewChecked {
             {
               id: String(Date.now()),
               rol: 'asistente',
-              texto: `¡Listo casero! ✅ Su pedido ha sido marchado a nuestra cocina de **Peña Tukuypaj**.\n\nEn breve nuestros garzones le servirán la mesa. ¡Que tengan muy buen provecho! 🍽️✨`,
+              texto: `¡Listo casero! ✅ Su pedido ha sido marchado a nuestra cocina de **Peña Tukuypaj**.\n\nEn breve nuestros meseros le servirán la mesa. ¡Que tengan muy buen provecho! 🍽️✨`,
               timestamp: new Date(),
             },
           ]);

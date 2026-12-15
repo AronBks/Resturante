@@ -2176,6 +2176,18 @@
   white-space: nowrap;
 }
 
+.factura-personal {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid rgba(229, 193, 88, .35);
+  border-radius: 8px;
+  color: #eee4d1;
+  font-size: .78rem;
+  overflow-wrap: anywhere;
+}
+
 .waiter-readonly-caja-banner {
   display: flex;
   align-items: center;

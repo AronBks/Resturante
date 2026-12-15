@@ -152,6 +152,9 @@ model Pedido {
   cuentaEntregadaAt  DateTime? @map("cuenta_entregada_at")
   metodoPagoPreferido String?   @map("metodo_pago_preferido") @db.VarChar(20)
   montoPagaCon        Decimal?  @map("monto_paga_con") @db.Decimal(10, 2)
+  facturaSolicitada   Boolean  @default(false) @map("factura_solicitada")
+  facturaNombre       String?  @map("factura_nombre") @db.VarChar(120)
+  facturaDocumento    String?  @map("factura_documento") @db.VarChar(30)
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
 

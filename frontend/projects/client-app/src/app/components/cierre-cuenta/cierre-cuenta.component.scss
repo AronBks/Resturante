@@ -3031,3 +3031,18 @@
   }
 }
 
+.factura-solicitud {
+  margin: 18px 0;
+  padding: 18px;
+  border: 1px solid rgba(229, 193, 88, .3);
+  border-radius: 16px;
+  background: #1d1813;
+  color: #f3e8d9;
+  h4 { margin: 0 0 6px; font-size: 1rem; }
+  p { margin: 0 0 14px; color: #c4b6a6; font-size: .85rem; }
+  .factura-check { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+  input[type='checkbox'] { width: 20px; height: 20px; accent-color: #e5c158; }
+  .factura-fields { display: grid; gap: 8px; margin-top: 16px; }
+  .factura-fields label { font-size: .8rem; color: #dfd0bc; }
+  .factura-fields input { width: 100%; box-sizing: border-box; background: #110f0d; color: #fff; border: 1px solid #61503a; border-radius: 8px; padding: 12px; font: inherit; }
+}

@@ -32,6 +32,11 @@
     <!-- ─── Left: Order Summary ─── -->
     <div class="caja-resumen">
       <h3 class="section-label">RESUMEN DEL PEDIDO</h3>
+      <div *ngIf="pedido?.facturaSolicitada" class="caja-factura-fisica">
+        <strong>Factura física solicitada</strong>
+        <span>Nombre: {{ pedido?.facturaNombre }}</span>
+        <span>Carnet o NIT: {{ pedido?.facturaDocumento }}</span>
+      </div>
       
       <div class="resumen-items scrollbar-custom">
         <div class="resumen-item" *ngFor="let item of pedido?.items || []">

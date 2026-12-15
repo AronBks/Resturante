@@ -79,9 +79,9 @@ export class PedidosService {
     await this.auditoriaService.registrarEvento({
       tipoEvento: 'MESERO_ATENDIO',
       mesaNumero,
-      usuarioNombre: meseroNombre || 'Garzón de Turno',
-      meseroResponsableNombre: meseroNombre || 'Garzón de Turno',
-      descripcion: `Garzón ${meseroNombre || 'de turno'} acudió a atender la Mesa ${mesaNumero}`,
+      usuarioNombre: meseroNombre || 'Mesero de Turno',
+      meseroResponsableNombre: meseroNombre || 'Mesero de Turno',
+      descripcion: `Mesero ${meseroNombre || 'de turno'} acudió a atender la Mesa ${mesaNumero}`,
       metadata: { mesaNumero, atendidoPor: meseroNombre },
     });
   }
@@ -175,7 +175,18 @@ export class PedidosService {
    * Solicitar la cuenta desde la app del comensal o mesero (Persistencia Real en DB).
    * Pone la mesa en POR_COBRAR, sella el timestamp cuentaSolicitadaAt y alerta al salón.
    */
-  async solicitarCuenta(mesaNumero: string, metodoPago?: string, montoPagaCon?: number) {
+  private datosFactura(factura?: { solicitada: boolean; nombre?: string; documento?: string }) {
+    if (factura === undefined) return {};
+    if (!factura || typeof factura.solicitada !== 'boolean') throw new BadRequestException('Indica si necesitas factura.');
+    if (!factura.solicitada) return { facturaSolicitada: false, facturaNombre: null, facturaDocumento: null };
+    const nombre = typeof factura.nombre === 'string' ? factura.nombre.trim() : '';
+    const documento = typeof factura.documento === 'string' ? factura.documento.trim() : '';
+    if (!nombre || nombre.length > 120 || !documento || documento.length > 30) throw new BadRequestException('Ingresa el nombre o razón social y el carnet o NIT para la factura.');
+    return { facturaSolicitada: true, facturaNombre: nombre, facturaDocumento: documento };
+  }
+
+  async solicitarCuenta(mesaNumero: string, metodoPago?: string, montoPagaCon?: number, factura?: { solicitada: boolean; nombre?: string; documento?: string }) {
+    const datosFactura = this.datosFactura(factura);
     const mesa = await this.buscarMesaPorNumero(mesaNumero);
     if (!mesa) {
       throw new NotFoundException(`La mesa ${mesaNumero} no existe`);
@@ -218,6 +229,7 @@ export class PedidosService {
           cuentaSolicitadaAt: now,
           metodoPagoPreferido: nuevoMetodo,
           montoPagaCon: nuevoMonto,
+          ...datosFactura,
         },
       });
     }
@@ -262,7 +274,7 @@ export class PedidosService {
   }
 
   /**
-   * Entrega física de cuenta por parte del garzón (Endpoint Protegido).
+   * Entrega física de cuenta por parte del mesero (Endpoint Protegido).
    * Persiste cuentaEntregadaAt en DB y emite 'cuenta:entregada' al cliente para habilitar opciones de pago.
    */
   async entregarCuenta(mesaNumero: string, meseroNombre?: string, usuarioId?: string) {
@@ -360,6 +372,9 @@ export class PedidosService {
           cuentaEntregadaAt: null,
           metodoPagoPreferido: null,
           montoPagaCon: null,
+          facturaSolicitada: false,
+          facturaNombre: null,
+          facturaDocumento: null,
         },
       });
     }
@@ -399,9 +414,10 @@ export class PedidosService {
 
   /**
    * Notificación del comensal indicando el monto total que entregará en efectivo.
-   * Calcula el cambio exacto para que el garzón acuda con el dinero exacto en un solo viaje.
+   * Calcula el cambio exacto para que el mesero acuda con el dinero exacto en un solo viaje.
    */
-  async notificarPagoEfectivo(mesaNumero: string, montoPagaCon: number) {
+  async notificarPagoEfectivo(mesaNumero: string, montoPagaCon: number, factura?: { solicitada: boolean; nombre?: string; documento?: string }) {
+    const datosFactura = this.datosFactura(factura);
     const mesa = await this.buscarMesaPorNumero(mesaNumero);
     if (!mesa) {
       throw new NotFoundException(`La mesa ${mesaNumero} no existe`);
@@ -437,6 +453,7 @@ export class PedidosService {
       data: {
         metodoPagoPreferido: 'EFECTIVO',
         montoPagaCon: new Prisma.Decimal(montoPagaCon),
+        ...datosFactura,
       },
     });
 

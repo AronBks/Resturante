@@ -21,6 +21,9 @@ export interface PedidoParaCobro {
   subtotal: number;
   metodoPagoPreferido?: string;
   montoPagaCon?: number;
+  facturaSolicitada?: boolean;
+  facturaNombre?: string;
+  facturaDocumento?: string;
 }
 
 import { LucideAngularModule } from 'lucide-angular';

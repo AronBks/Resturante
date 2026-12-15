@@ -133,22 +133,22 @@ export class PedidosController {
    * Solicitud de la cuenta desde la app del cliente o mesa.
    */
   @Post('solicitar-cuenta')
-  solicitarCuenta(@Body() dto: { mesaNumero: string; metodoPago?: string; montoPagaCon?: number }) {
+  solicitarCuenta(@Body() dto: { mesaNumero: string; metodoPago?: string; montoPagaCon?: number; factura?: { solicitada: boolean; nombre?: string; documento?: string } }) {
     this.logger.log(`🧾 Solicitud formal de cuenta para Mesa ${dto.mesaNumero}`);
-    return this.pedidosService.solicitarCuenta(dto.mesaNumero, dto.metodoPago, dto.montoPagaCon);
+    return this.pedidosService.solicitarCuenta(dto.mesaNumero, dto.metodoPago, dto.montoPagaCon, dto.factura);
   }
 
   /**
    * Notificación de pago en efectivo con billete/monto con el que paga el comensal.
    */
   @Post('notificar-pago-efectivo')
-  notificarPagoEfectivo(@Body() dto: { mesaNumero: string; montoPagaCon: number }) {
+  notificarPagoEfectivo(@Body() dto: { mesaNumero: string; montoPagaCon: number; factura?: { solicitada: boolean; nombre?: string; documento?: string } }) {
     this.logger.log(`💵 Mesa ${dto.mesaNumero} pagará en efectivo con Bs. ${dto.montoPagaCon}`);
-    return this.pedidosService.notificarPagoEfectivo(dto.mesaNumero, dto.montoPagaCon);
+    return this.pedidosService.notificarPagoEfectivo(dto.mesaNumero, dto.montoPagaCon, dto.factura);
   }
 
   /**
-   * Endpoint estrictamente protegido para que el Garzón o Cajero confirme la entrega física de la cuenta.
+   * Endpoint estrictamente protegido para que el Mesero o Cajero confirme la entrega física de la cuenta.
    * Desbloquea de forma segura las opciones de cobro en el dispositivo del cliente.
    */
   @Post('entregar-cuenta')
@@ -165,7 +165,7 @@ export class PedidosController {
   }
 
   /**
-   * Endpoint protegido para que el Garzón o Administrador desbloquee y reabra una comanda.
+   * Endpoint protegido para que el Mesero o Administrador desbloquee y reabra una comanda.
    * Cancela la solicitud de cuenta y permite a los comensales ordenar platos adicionales.
    */
   @Post('reabrir-comanda')
@@ -193,7 +193,7 @@ export class PedidosController {
     // Persistir llamada pendiente en memoria del backend y actualizar estado a POR_COBRAR si aplica
     await this.pedidosService.registrarLlamadaMesero(mesa.numero, motivoTexto, mesa.id);
 
-    // Emitir alerta a todos los administradores y garzones
+    // Emitir alerta a todos los administradores y meseros
     this.gateway.broadcastLlamarMesero(mesa.numero, motivoTexto);
 
     return {
@@ -205,13 +205,13 @@ export class PedidosController {
 
   @Post('atender-mesero')
   async atenderMesero(@Body() dto: { mesaNumero: string; meseroNombre?: string }) {
-    this.logger.log(`🏃‍♂️ Garzón en camino a la Mesa ${dto.mesaNumero}`);
+    this.logger.log(`🏃‍♂️ Mesero en camino a la Mesa ${dto.mesaNumero}`);
     await this.pedidosService.removerLlamadaMesero(dto.mesaNumero, dto.meseroNombre);
     this.gateway.broadcastMeseroAtendido(dto.mesaNumero);
     this.cartaGateway.broadcastMeseroAtendido(dto.mesaNumero);
     return {
       exito: true,
-      mensaje: `Notificación enviada a la Mesa ${dto.mesaNumero}: Garzón en camino`,
+      mensaje: `Notificación enviada a la Mesa ${dto.mesaNumero}: Mesero en camino`,
       timestamp: new Date().toISOString(),
     };
   }

@@ -46,4 +46,14 @@ describe('Aviso de pago en efectivo', () => {
     const resultado = await service.notificarPagoEfectivo('M01', 101.1);
     expect(resultado.cambio).toBe(0.15);
   });
+
+  it('guarda los datos de la factura física junto al aviso de efectivo', async () => {
+    await service.notificarPagoEfectivo('M01', 100, { solicitada: true, nombre: '  Ana Pérez  ', documento: ' 12345 ' });
+    expect(prisma.pedido.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ facturaSolicitada: true, facturaNombre: 'Ana Pérez', facturaDocumento: '12345' }) }));
+  });
+
+  it('rechaza los datos incompletos antes de registrar el aviso', async () => {
+    await expect(service.notificarPagoEfectivo('M01', 100, { solicitada: true, nombre: 'Ana', documento: ' ' })).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.pedido.update).not.toHaveBeenCalled();
+  });
 });

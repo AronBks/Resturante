@@ -137,7 +137,7 @@
             tabindex="0"
             role="button"
           >
-            <!-- Cinta de Alerta Superior (Si llama al Garzón) -->
+            <!-- Cinta de Alerta Superior (Si llama al Mesero) -->
             @if (mesasLlamando().has(mesa.numero) && mesa.estado !== 'POR_COBRAR') {
               <div class="mesa-top-ribbon-alert" (click)="atenderMesero(mesa.numero, $event)">
                 <lucide-icon name="bell-ring" [size]="12"></lucide-icon>
@@ -212,7 +212,7 @@
                 class="btn-mesero-asignado" 
                 [class.btn-mesero-readonly]="authService.userRole() !== 'ADMIN'"
                 (click)="authService.userRole() === 'ADMIN' ? abrirAsignarMesero(mesa, $event) : null"
-                [title]="authService.userRole() === 'ADMIN' ? 'Clic para asignar o reasignar garzón de turno' : 'Garzón de salón asignado a esta mesa'"
+                [title]="authService.userRole() === 'ADMIN' ? 'Clic para asignar o reasignar mesero de turno' : 'Mesero de salón asignado a esta mesa'"
               >
                 <lucide-icon name="user" [size]="11"></lucide-icon>
                 <span class="mesero-name">{{ mesa.meseroAsignado?.nombre || 'Sin Mesero' }}</span>
@@ -542,7 +542,7 @@
         </div>
 
         <p class="modal-assign-desc">
-          Mesa <strong>{{ mesaParaAsignar()?.numero }}</strong> — Selecciona al garzón encargado de la atención y entrega de pedidos en esta mesa.
+          Mesa <strong>{{ mesaParaAsignar()?.numero }}</strong> — Selecciona al mesero encargado de la atención y entrega de pedidos en esta mesa.
         </p>
 
         <div class="meseros-list-options">
@@ -557,7 +557,7 @@
               </div>
               <div class="mesero-info-wrap">
                 <span class="m-nombre">{{ m.nombre }}</span>
-                <span class="m-rol">Personal de Salón (Garzón)</span>
+                <span class="m-rol">Personal de Salón (Mesero)</span>
               </div>
               @if (mesaParaAsignar()?.meseroAsignadoId === m.id) {
                 <lucide-icon name="check" [size]="16" class="check-icon"></lucide-icon>

@@ -726,3 +726,14 @@
   .caja-modal .caja-footer .caja-confirm-btn { min-height: 48px !important; }
 }
 
+.caja-factura-fisica {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #806637;
+  border-radius: 9px;
+  color: #f2e4c8;
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}

@@ -159,7 +159,7 @@ export class PedidosGateway implements OnGatewayConnection, OnGatewayDisconnect 
   }
 
   /**
-   * Emite una notificación de llamada de mesero a todos los garzones y administradores
+   * Emite una notificación de llamada de mesero a todos los meseros y administradores
    */
   broadcastLlamarMesero(mesaNumero: string, motivo: string) {
     const payload = {
@@ -173,7 +173,7 @@ export class PedidosGateway implements OnGatewayConnection, OnGatewayDisconnect 
   }
 
   /**
-   * Emite a la app del cliente que el garzón ya va en camino a atender la mesa
+   * Emite a la app del cliente que el mesero ya va en camino a atender la mesa
    */
   broadcastMeseroAtendido(mesaNumero: string) {
     const payload = {
@@ -196,7 +196,7 @@ export class PedidosGateway implements OnGatewayConnection, OnGatewayDisconnect 
     };
 
     this.server.emit('cuenta:entregada', payload);
-    this.logger.log(`🧾 Evento 'cuenta:entregada' emitido para Mesa ${mesaNumero} por ${meseroNombre || 'Garzón'}`);
+    this.logger.log(`🧾 Evento 'cuenta:entregada' emitido para Mesa ${mesaNumero} por ${meseroNombre || 'Mesero'}`);
   }
 
   /**
@@ -210,7 +210,7 @@ export class PedidosGateway implements OnGatewayConnection, OnGatewayDisconnect 
     };
 
     this.server.emit('comanda:reabierta', payload);
-    this.logger.log(`🔓 Evento 'comanda:reabierta' emitido para Mesa ${mesaNumero} por ${meseroNombre || 'Garzón'}`);
+    this.logger.log(`🔓 Evento 'comanda:reabierta' emitido para Mesa ${mesaNumero} por ${meseroNombre || 'Mesero'}`);
   }
 
   /**

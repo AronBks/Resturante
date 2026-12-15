@@ -27,7 +27,7 @@ interface Mesa {
   capacidad: number;
   estado: string;
   posicion?: any;
-  pedidos?: Array<{ total?: number | string; metodoPagoPreferido?: string | null; montoPagaCon?: number | string | null }>;
+  pedidos?: Array<{ total?: number | string; metodoPagoPreferido?: string | null; montoPagaCon?: number | string | null; facturaSolicitada?: boolean; facturaNombre?: string | null; facturaDocumento?: string | null }>;
 }
 
 interface Plato {
@@ -188,7 +188,7 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
   atenderLlamadaDirecta() {
     if (!this.mesa) return;
     const currentUser = this.authService.currentUserSignal();
-    const meseroNombre = currentUser?.nombre || this.activeMeseroNombre() || 'Garzón de Turno';
+    const meseroNombre = currentUser?.nombre || this.activeMeseroNombre() || 'Mesero de Turno';
     this.http.post(`${this.baseUrl}/pedidos/atender-mesero`, { 
       mesaNumero: this.mesa.numero,
       meseroNombre,
@@ -961,6 +961,9 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
       subtotal: this.getComandaTotal(),
       metodoPagoPreferido: metodoPref,
       montoPagaCon: montoCon,
+      facturaSolicitada: pedido?.facturaSolicitada,
+      facturaNombre: pedido?.facturaNombre,
+      facturaDocumento: pedido?.facturaDocumento,
     });
 
     this.showCajaModal.set(true);

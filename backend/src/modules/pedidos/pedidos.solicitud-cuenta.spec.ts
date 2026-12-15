@@ -40,4 +40,10 @@ describe('Solicitud de cuenta sin comanda', () => {
     expect(prisma.mesa.update).toHaveBeenCalled();
     expect(gateway.broadcastLlamarMesero).toHaveBeenCalledTimes(1);
   });
+
+  it('guarda la solicitud de factura para el aviso de pago QR', async () => {
+    prisma.pedido.findFirst.mockResolvedValue({ id: 'pedido-1', total: 80 });
+    await service.solicitarCuenta('M01', 'QR', undefined, { solicitada: true, nombre: 'Cliente', documento: '123456' });
+    expect(prisma.pedido.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ facturaSolicitada: true, facturaNombre: 'Cliente', facturaDocumento: '123456' }) }));
+  });
 });

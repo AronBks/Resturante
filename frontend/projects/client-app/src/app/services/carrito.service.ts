@@ -407,21 +407,23 @@ export class CarritoService {
   }
 
   // ── Solicitar la Cuenta (Flujo Seguro de Restaurante) ──
-  solicitarCuenta(mesaNumero: string, metodoPago?: string, montoPagaCon?: number): Observable<any> {
+  solicitarCuenta(mesaNumero: string, metodoPago?: string, montoPagaCon?: number, factura?: { solicitada: boolean; nombre?: string; documento?: string }): Observable<any> {
     const mesaBackend = formatearMesaParaBackend(mesaNumero);
     return this.http.post(`${this.apiUrl}/solicitar-cuenta`, {
       mesaNumero: mesaBackend,
       metodoPago,
       montoPagaCon,
+      factura,
     });
   }
 
   // ── Notificar Pago en Efectivo y Billete con el que se paga (Cálculo de cambio) ──
-  notificarPagoEfectivo(mesaNumero: string, montoPagaCon: number): Observable<any> {
+  notificarPagoEfectivo(mesaNumero: string, montoPagaCon: number, factura?: { solicitada: boolean; nombre?: string; documento?: string }): Observable<any> {
     const mesaBackend = formatearMesaParaBackend(mesaNumero);
     return this.http.post(`${this.apiUrl}/notificar-pago-efectivo`, {
       mesaNumero: mesaBackend,
       montoPagaCon,
+      factura,
     });
   }
 

@@ -238,7 +238,7 @@ export class MesasComponent implements OnInit, OnDestroy {
 
   entregarCuentaMesa(mesa: Mesa, ev: MouseEvent) {
     ev.stopPropagation();
-    const meseroNombre = this.authService.currentUserSignal()?.nombre || 'Garzón';
+    const meseroNombre = this.authService.currentUserSignal()?.nombre || 'Mesero';
     this.http
       .post<any>(`${this.baseUrl}/pedidos/entregar-cuenta`, {
         mesaNumero: mesa.numero,
@@ -363,7 +363,7 @@ export class MesasComponent implements OnInit, OnDestroy {
           id: `llamada-${mesa.id}`,
           tipo: 'ALERTA',
           titulo: `Mesa ${mesa.numero}: Atención requerida`,
-          descripcion: 'El comensal solicita la presencia de un garzón.',
+          descripcion: 'El comensal solicita la presencia de un mesero.',
           tiempo: 'Activo',
           timestamp: now,
         });
@@ -534,7 +534,7 @@ export class MesasComponent implements OnInit, OnDestroy {
       .onEvent<{ mesaNumero: string; motivo: string; timestamp?: string }>('mesero:llamado')
       .subscribe((data) => {
         const mesaNum = data?.mesaNumero || 'M01';
-        const motivo = data?.motivo || 'El comensal solicita la presencia de un garzón.';
+        const motivo = data?.motivo || 'El comensal solicita la presencia de un mesero.';
         const timestamp = data?.timestamp || new Date().toISOString();
 
         this.mesasLlamando.update((prev) => {
@@ -830,7 +830,7 @@ const subMeseroAtendido = this.socketService
   atenderMesero(mesaNumero: string, event?: Event) {
     if (event) event.stopPropagation();
     this.http.post(`${this.baseUrl}/pedidos/atender-mesero`, { mesaNumero }).subscribe({
-      next: () => console.log(`Garzón en camino para Mesa ${mesaNumero}`),
+      next: () => console.log(`Mesero en camino para Mesa ${mesaNumero}`),
       error: (err) => console.error('Error al atender mesero', err),
     });
     this.mesasLlamando.update((prev) => {

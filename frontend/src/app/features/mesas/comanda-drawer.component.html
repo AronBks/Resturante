@@ -72,6 +72,9 @@
             <p class="sp-sub">
               {{ getSubtextoCobroDrawer() }}
             </p>
+            @if (mesa?.pedidos?.[0]?.facturaSolicitada) {
+              <div class="factura-personal"><strong>Factura física solicitada</strong><span>Nombre: {{ mesa?.pedidos?.[0]?.facturaNombre }}</span><span>Carnet o NIT: {{ mesa?.pedidos?.[0]?.facturaDocumento }}</span></div>
+            }
           </div>
           <div class="sp-action-col">
             @if (puedeCobrar()) {
