@@ -12,6 +12,9 @@ import { Subscription } from 'rxjs';
 type MetodoPago = 'efectivo' | 'qr' | null;
 type CalificacionRapida = 'excelente' | 'regular' | 'a-mejorar' | null;
 export type PantallaActual =
+  | 'cargando-cuenta'
+  | 'sin-cuenta'
+  | 'error-cuenta'
   | 'esperando-cuenta'
   | 'cuenta-entregada'
   | 'esperando-confirmacion-caja'
@@ -52,9 +55,9 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
     try {
       const mesa = CierreCuentaComponent.getMesaInicial();
       const esperando = localStorage.getItem(`tukuypaj_esperando_caja_${mesa}`) === 'true';
-      return esperando ? 'esperando-confirmacion-caja' : 'cuenta-entregada';
+      return esperando ? 'esperando-confirmacion-caja' : 'cargando-cuenta';
     } catch {
-      return 'cuenta-entregada';
+      return 'cargando-cuenta';
     }
   })());
 
@@ -211,13 +214,23 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
 
       if (yaEsperandoEnCaja) {
         this.pantallaActual.set('esperando-confirmacion-caja');
+      } else {
+        this.pantallaActual.set('cargando-cuenta');
       }
 
       // 2. Solo solicitar automáticamente la cuenta al backend si NO estaba ya esperando en caja
       if (!yaEsperandoEnCaja) {
         this.carritoService.solicitarCuenta(mesa).subscribe({
-          next: () => console.log('Cuenta solicitada al servidor para', mesa),
-          error: (err) => console.warn('Aviso de solicitud de cuenta:', err),
+          next: () => {
+            if (this.mesaNumero() === mesa && this.pantallaActual() === 'cargando-cuenta') {
+              this.pantallaActual.set('cuenta-entregada');
+            }
+          },
+          error: (err) => {
+            if (this.mesaNumero() === mesa) {
+              this.pantallaActual.set(err.status === 400 || err.status === 404 ? 'sin-cuenta' : 'error-cuenta');
+            }
+          },
         });
       }
 
@@ -244,7 +257,7 @@ export class CierreCuentaComponent implements OnInit, OnDestroy {
               } catch (e) {}
             }
             this.pantallaActual.set('esperando-confirmacion-caja');
-          } else {
+          } else if (this.pantallaActual() !== 'cargando-cuenta' && this.pantallaActual() !== 'sin-cuenta' && this.pantallaActual() !== 'error-cuenta') {
             this.pantallaActual.set('cuenta-entregada');
           }
         }

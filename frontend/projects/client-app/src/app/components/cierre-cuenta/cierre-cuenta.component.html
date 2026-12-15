@@ -5,6 +5,24 @@
 
 <div class="cierre-layout">
 
+  @if (pantallaActual() === 'cargando-cuenta' || pantallaActual() === 'sin-cuenta' || pantallaActual() === 'error-cuenta') {
+    <header class="cierre-header"><div class="header-brand"><h1>Tukuypaj</h1></div></header>
+    <div class="cierre-body">
+      <div class="status-hero-card">
+        @if (pantallaActual() === 'cargando-cuenta') {
+          <h2 class="status-hero-title">Consultando tu cuenta</h2>
+          <p class="status-hero-desc">Espera un momento, por favor.</p>
+        } @else if (pantallaActual() === 'sin-cuenta') {
+          <h2 class="status-hero-title">No hay una cuenta pendiente</h2>
+          <p class="status-hero-desc">La mesa {{ mesaNumero() }} no tiene una comanda activa. Si necesitas ayuda, consulta al personal.</p>
+        } @else {
+          <h2 class="status-hero-title">No pudimos consultar tu cuenta</h2>
+          <p class="status-hero-desc">Revisa tu conexión e inténtalo nuevamente o solicita ayuda al personal.</p>
+        }
+      </div>
+    </div>
+  }
+
   <!-- ══════════════════════════════════════════════════════════
        PANTALLA 1: CUENTA SOLICITADA (ESPERANDO ENTREGA DEL GARZÓN)
        ══════════════════════════════════════════════════════════ -->

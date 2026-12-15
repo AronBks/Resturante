@@ -24,12 +24,6 @@ export class PedidosService {
   private llamadasMeseroPendientes = new Map<string, { mesaNumero: string; motivo: string; timestamp: string }>();
 
   async registrarLlamadaMesero(mesaNumero: string, motivo: string, mesaId?: number) {
-    this.llamadasMeseroPendientes.set(mesaNumero, {
-      mesaNumero,
-      motivo,
-      timestamp: new Date().toISOString(),
-    });
-
     const esCobro =
       motivo.toLowerCase().includes('pago') ||
       motivo.toLowerCase().includes('cuenta') ||
@@ -37,10 +31,20 @@ export class PedidosService {
       motivo.toLowerCase().includes('qr');
 
     if (esCobro) {
-      try {
         const mesa = mesaId
           ? await this.prisma.mesa.findUnique({ where: { id: mesaId } })
           : await this.prisma.mesa.findUnique({ where: { numero: mesaNumero } });
+
+        if (!mesa) throw new NotFoundException(`La mesa ${mesaNumero} no existe`);
+        const pedidoActivo = await this.prisma.pedido.findFirst({
+          where: {
+            mesaId: mesa.id,
+            estado: { in: [EstadoPedido.ABIERTO, EstadoPedido.EN_COCINA, EstadoPedido.LISTO, EstadoPedido.ENTREGADO] },
+            transacciones: { none: {} },
+          },
+          select: { id: true },
+        });
+        if (!pedidoActivo) throw new BadRequestException(`No hay comanda activa para la Mesa ${mesaNumero}`);
 
         if (mesa && mesa.estado !== EstadoMesa.POR_COBRAR) {
           await this.prisma.mesa.update({
@@ -49,10 +53,13 @@ export class PedidosService {
           });
           this.gateway.broadcastMesaEstado(mesa.id, EstadoMesa.POR_COBRAR);
         }
-      } catch (e) {
-        // En caso de error en actualización de mesa, la llamada aún se registró
-      }
     }
+
+    this.llamadasMeseroPendientes.set(mesaNumero, {
+      mesaNumero,
+      motivo,
+      timestamp: new Date().toISOString(),
+    });
 
     // Registrar en auditoría
     await this.auditoriaService.registrarEvento({
@@ -189,6 +196,10 @@ export class PedidosService {
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    if (!pedido) {
+      throw new BadRequestException(`No hay comanda activa para la Mesa ${mesaNumero}`);
+    }
 
     const now = new Date();
 
@@ -537,10 +548,7 @@ export class PedidosService {
         }
 
         // Validación estricta de horario (ej. Caldos 09:00 - 13:00 / Platos 12:00 - 17:00)
-        // En POS de administración y pedidos de Tukuy IA (esIA=true) se autoriza la comanda.
-        if (!esAdmin && !esIA) {
-          this.validarHorarioPlato(plato);
-        }
+        this.validarHorarioPlato(plato);
 
         let precioVenta = Number(plato.precioVenta);
         let varianteNombreSnapshot: string | null = null;
@@ -808,10 +816,8 @@ export class PedidosService {
         });
       }
 
-      // Validación estricta de horario solo para pedidos de clientes móviles por QR
-      if (!esAdmin && !esIA) {
-        this.validarHorarioPlato(plato);
-      }
+      // Aplicar el horario también a los productos añadidos a una comanda activa.
+      this.validarHorarioPlato(plato);
 
       let precio = Number(plato.precioVenta);
       let varianteNombreSnapshot: string | null = null;

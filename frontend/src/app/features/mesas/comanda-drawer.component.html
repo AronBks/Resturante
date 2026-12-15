@@ -373,7 +373,7 @@
         <!-- Grilla de Tarjetas de Platos (3 Columnas con Alto Consistente) -->
         <div class="modal-dishes-grid scrollbar-custom">
           @for (plato of filteredPlatos(); track plato.id) {
-            <article class="modal-dish-card" [class.dish-card-agotado]="isAgotado(plato)" (click)="abrirPersonalizarPlato(plato, $event)">
+            <article class="modal-dish-card" [class.dish-card-agotado]="isAgotado(plato) || fueraDeHorario(plato)" (click)="abrirPersonalizarPlato(plato, $event)">
               
               <!-- Imagen / Thumbnail con Alto Fijo -->
               <div class="dish-card-thumb" [class.dish-card-thumb--beverage]="esBebida(plato)">
@@ -386,15 +386,16 @@
                 </span>
 
                 <!-- Stock Badges -->
-                <span class="stock-pos-tag stock-pos-tag--agotado" *ngIf="isAgotado(plato)">
+                <span class="stock-pos-tag stock-pos-tag--agotado" *ngIf="fueraDeHorario(plato)">Horario: {{ horarioTexto(plato) }}</span>
+                <span class="stock-pos-tag stock-pos-tag--agotado" *ngIf="!fueraDeHorario(plato) && isAgotado(plato)">
                   <lucide-icon name="ban" [size]="10"></lucide-icon>
                   <span>AGOTADO</span>
                 </span>
-                <span class="stock-pos-tag stock-pos-tag--ultimas" *ngIf="isPocasPorciones(plato)">
+                <span class="stock-pos-tag stock-pos-tag--ultimas" *ngIf="!fueraDeHorario(plato) && isPocasPorciones(plato)">
                   <lucide-icon name="flame" [size]="10"></lucide-icon>
                   <span>¡Quedan {{ plato.stockActual }}!</span>
                 </span>
-                <span class="stock-pos-tag stock-pos-tag--disp" *ngIf="plato.controlarStock && plato.stockActual !== null && plato.stockActual !== undefined && plato.stockActual > (plato.stockMinimo || 3)">
+                <span class="stock-pos-tag stock-pos-tag--disp" *ngIf="!fueraDeHorario(plato) && plato.controlarStock && plato.stockActual !== null && plato.stockActual !== undefined && plato.stockActual > (plato.stockMinimo || 3)">
                   <span>{{ plato.stockActual }} disp.</span>
                 </span>
 
@@ -423,9 +424,9 @@
                 <button
                   class="dish-plus-circle-btn"
                   [class.btn-has-options]="plato.tieneVariantes"
-                  [disabled]="isAgotado(plato)"
+                  [disabled]="isAgotado(plato) || fueraDeHorario(plato)"
                   (click)="abrirPersonalizarPlato(plato, $event)"
-                  [title]="isAgotado(plato) ? 'Plato agotado' : (plato.tieneVariantes ? 'Elegir opciones' : 'Añadir a la orden')"
+                  [title]="fueraDeHorario(plato) ? 'Fuera de horario: ' + horarioTexto(plato) : (isAgotado(plato) ? 'Plato agotado' : (plato.tieneVariantes ? 'Elegir opciones' : 'Añadir a la orden'))"
                   [attr.aria-label]="(plato.tieneVariantes ? 'Elegir presentación de ' : 'Agregar ') + plato.nombre"
                 >
                   <lucide-icon [name]="isAgotado(plato) ? 'ban' : (plato.tieneVariantes ? 'sliders-horizontal' : 'plus')" [size]="15"></lucide-icon>

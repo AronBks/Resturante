@@ -527,6 +527,20 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
     );
   }
 
+  fueraDeHorario(plato: Plato): boolean {
+    if (!plato.horaInicio) return false;
+    const partes = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+    const hora = Number(partes.find((p) => p.type === 'hour')?.value);
+    const minuto = Number(partes.find((p) => p.type === 'minute')?.value);
+    const aMinutos = (valor: string) => { const [h, m] = valor.split(':').map(Number); return h * 60 + m; };
+    const ahora = hora * 60 + minuto;
+    return ahora < aMinutos(plato.horaInicio) || ahora > aMinutos(plato.horaFin || '23:59');
+  }
+
+  horarioTexto(plato: Plato): string {
+    return `${plato.horaInicio} – ${plato.horaFin || 'cierre'}`;
+  }
+
   isPocasPorciones(plato: any): boolean {
     return !!(
       plato?.controlarStock &&
@@ -541,6 +555,11 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
   abrirPersonalizarPlato(plato: any, event?: Event) {
     if (event) event.stopPropagation();
     this.errorMessage.set('');
+
+    if (this.fueraDeHorario(plato)) {
+      this.errorMessage.set(`${plato.nombre} se atiende de ${this.horarioTexto(plato)}.`);
+      return;
+    }
 
     if (this.isAgotado(plato)) {
       this.errorMessage.set(`Lo sentimos: El plato "${plato.nombre}" se encuentra agotado en cocina.`);
@@ -595,6 +614,11 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
 
     if (!plato || !variante) return;
 
+    if (this.fueraDeHorario(plato)) {
+      this.errorMessage.set(`${plato.nombre} se atiende de ${this.horarioTexto(plato)}.`);
+      return;
+    }
+
     if (plato.controlarStock && plato.stockActual !== null && plato.stockActual !== undefined) {
       const actualEnDraft = this.getPlatoDraftQty(plato.id);
       if (actualEnDraft + cant > plato.stockActual) {
@@ -634,6 +658,11 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
 
   agregarPlatoSinVariante(plato: any, event?: Event) {
     if (event) event.stopPropagation();
+
+    if (this.fueraDeHorario(plato)) {
+      this.errorMessage.set(`${plato.nombre} se atiende de ${this.horarioTexto(plato)}.`);
+      return;
+    }
 
     if (this.isAgotado(plato)) {
       this.errorMessage.set(`El plato "${plato.nombre}" se encuentra agotado en cocina.`);
