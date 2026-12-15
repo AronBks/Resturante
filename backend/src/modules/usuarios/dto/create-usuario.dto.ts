@@ -6,6 +6,8 @@ import {
   MinLength,
   MaxLength,
   Matches,
+  IsObject,
+  IsOptional,
 } from 'class-validator';
 import { RolUsuario } from '@prisma/client';
 
@@ -31,5 +33,7 @@ export class CreateUsuarioDto {
   @IsNotEmpty({ message: 'El rol en el restaurante es obligatorio' })
   rol: RolUsuario;
 
+  @IsOptional()
+  @IsObject()
   permisos?: Record<string, boolean>;
 }

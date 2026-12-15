@@ -5,6 +5,7 @@ import {
   IsString,
   MinLength,
   MaxLength,
+  IsObject,
 } from 'class-validator';
 import { RolUsuario } from '@prisma/client';
 
@@ -30,5 +31,7 @@ export class UpdateUsuarioDto {
   })
   rol?: RolUsuario;
 
+  @IsOptional()
+  @IsObject()
   permisos?: Record<string, boolean>;
 }
