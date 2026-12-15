@@ -2147,6 +2147,11 @@
               width: 100%;
               height: 100%;
               object-fit: cover;
+
+              &--inca {
+                object-fit: contain;
+                background: #fff;
+              }
             }
 
             .plato-thumb-fallback {
@@ -2427,6 +2432,11 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
+
+      &--inca {
+        object-fit: contain;
+        background: #fff;
+      }
     }
 
     .detalle-hero-fallback {

@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 export interface PlatoDisponible {
   id: string;
   nombre: string;
+  descripcion?: string | null;
   precioVenta: number;
   categoriaId: number;
   horaInicio?: string | null;
@@ -84,7 +85,7 @@ export class IaPedidosService {
       }
     }
 
-    return this.interpretarConMotorLocal(textoCliente, comandaPrevia, platosDisponibles);
+    return this.interpretarConMotorLocal(textoCliente, comandaPrevia, platosDisponibles, historial);
   }
 
   // ─────────────────────────────────────────────
@@ -110,6 +111,7 @@ export class IaPedidosService {
       return {
         id: p.id,
         nombre: p.nombre,
+        descripcion: p.descripcion,
         precioBase: Number(p.precioVenta),
         enHorario: p.enHorario,
         horarioAtencion: p.horaInicio ? `${p.horaInicio} a ${p.horaFin || '23:59'}` : 'Todo el día',
@@ -144,6 +146,8 @@ COMPORTAMIENTO Y REGLAS DE CONVERSACIÓN:
    - Si el cliente solicita un plato con variantes de tamaño (ej: "Quiero un Pique") y NO aclara la porción, pregúntale amablemente qué tamaño prefiere explicándole las opciones disponibles (por ejemplo, Medio o Entero).
    - Si especifica tamaño (ej: "un Pique entero"), asigna el varianteId correspondiente.
    - Marca "estadoConversacion": "TOMANDO_PEDIDO".
+   - Si solo pregunta el precio, informa los precios de la carta sin agregar productos a la comanda.
+   - Al anotar productos, comunica el precio por unidad o porción y el subtotal de cada uno, además del total de la ronda.
 
 4. SUGERENCIA INTELIGENTE DE BEBIDAS / MARIDAJE:
    - De manera fluida y natural, al pedir platos fuertes, sugiere acompañar la mesa con nuestros jugos, hervidos, gaseosas o cervezas disponibles en carta.
@@ -273,6 +277,7 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
 
       const platosMap = new Map(platos.map((p) => [p.id, p]));
       const itemsValidados: ItemInterpretado[] = [];
+      const variantesPendientes: string[] = [];
       let total = 0;
 
       for (const item of parsed.comandaActualizada || []) {
@@ -300,15 +305,18 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
             }
           }
 
-          let precio = Number(item.precioUnitario || plato.precioVenta);
-          let nombreConVariante = item.nombre || plato.nombre;
-          let varianteIdValida: string | undefined = item.varianteId || undefined;
+          let precio = Number(plato.precioVenta);
+          let nombreConVariante = plato.nombre;
+          let varianteIdValida: string | undefined;
 
           if (plato.variantes && plato.variantes.length > 0) {
             let variante = plato.variantes.find((v) => v.id === item.varianteId);
+            const estabaEnComanda = variante && comandaPrevia.some((i) => i.platoId === plato.id && i.varianteId === variante?.id);
+            const varianteIndicada = variante && this.normalizar(textoCliente).includes(this.normalizar(variante.nombre));
+            if (variante && !estabaEnComanda && !varianteIndicada) variante = undefined;
             if (!variante) {
-              const sorted = [...plato.variantes].sort((a, b) => Number(a.precio) - Number(b.precio));
-              variante = sorted[0];
+              variantesPendientes.push(`¿Qué tamaño prefiere de ${plato.nombre}? ${plato.variantes.map((v) => `${v.nombre}: Bs. ${Number(v.precio).toFixed(2)}`).join('; ')}.`);
+              continue;
             }
             if (variante) {
               precio = Number(variante.precio);
@@ -341,8 +349,14 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
             ? 'TOMANDO_PEDIDO'
             : (parsed.estadoConversacion || 'SALUDO');
 
+      const cambioComanda = JSON.stringify(itemsValidados.map((i) => [i.platoId, i.varianteId, i.cantidad])) !==
+        JSON.stringify(comandaPrevia.map((i) => [i.platoId, i.varianteId, i.cantidad]));
+      const detalleVerificado = cambioComanda && itemsValidados.length
+        ? `\nDetalle de la ronda: ${itemsValidados.map((i) => `${i.cantidad} × ${i.nombre} (Bs. ${i.precioUnitario.toFixed(2)} c/u): Bs. ${(i.cantidad * i.precioUnitario).toFixed(2)}`).join('; ')}. Total: Bs. ${total.toFixed(2)}.`
+        : '';
+
       return {
-        respuestaMesero: parsed.respuestaMesero || '¡Bienvenido a Peña Restaurant Tukuypaj! Con mucho gusto le atiendo, ¿qué le gustaría degustar hoy?',
+        respuestaMesero: (variantesPendientes.length ? variantesPendientes.join(' ') : (parsed.respuestaMesero || '¡Bienvenido a Peña Restaurant Tukuypaj! Con mucho gusto le atiendo, ¿qué le gustaría degustar hoy?')) + detalleVerificado,
         comandaActualizada: itemsValidados,
         estadoConversacion: estado,
         totalEstimado: total,
@@ -362,6 +376,7 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
     textoCliente: string,
     comandaPrevia: ItemInterpretado[],
     platos: PlatoDisponible[],
+    historial: Array<{ rol: 'usuario' | 'asistente'; texto: string }> = [],
   ): ResultadoConversacionIA {
     const textoNorm = this.normalizar(textoCliente);
     const platosMap = new Map(platos.map((p) => [p.id, p]));
@@ -372,12 +387,7 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
         const varianteBase = i.varianteId
           ? platoBase.variantes?.find((v) => v.id === i.varianteId)
           : undefined;
-        const precioValido =
-          Number.isFinite(Number(i.precioUnitario)) && Number(i.precioUnitario) > 0
-            ? Number(i.precioUnitario)
-            : varianteBase
-              ? Number(varianteBase.precio)
-              : Number(platoBase.precioVenta);
+        const precioValido = varianteBase ? Number(varianteBase.precio) : Number(platoBase.precioVenta);
         const cantidadValida =
           Number.isFinite(Number(i.cantidad)) && Number(i.cantidad) > 0
             ? Math.round(Number(i.cantidad))
@@ -405,13 +415,33 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
     const avisosAgotados: string[] = [];
     const avisosFueraHorario: string[] = [];
     const avisosStockAjustado: string[] = [];
+    const consultasPrecio: string[] = [];
+    const presentacionesPendientes: string[] = [];
+    const ultimoAsistente = [...historial].reverse().find((m) => m.rol === 'asistente');
+    const ultimoUsuario = [...historial].reverse().find((m) => m.rol === 'usuario');
+    const soloConsultaPrecio = /\b(precio|precios|cuesta|cuestan|vale|valen|costo|costos|tamano|tamanos|presentacion|presentaciones|medida|medidas)\b/.test(textoNorm)
+      && !/\b(quiero|quisiera|dame|deme|pido|pedir|agrega|agregue|anade|anadir|traeme)\b/.test(textoNorm);
+    const mencionesExactas = platos.filter((p) => textoNorm.includes(this.normalizar(p.nombre)));
 
     for (const plato of platos) {
       const nombreNorm = this.normalizar(plato.nombre);
+      if (mencionesExactas.length && !mencionesExactas.includes(plato)) continue;
       const palabrasPlato = nombreNorm.split(/\s+/);
-      const match = this.buscarCoincidenciaEnTexto(textoNorm, nombreNorm, palabrasPlato);
+      let match = this.buscarCoincidenciaEnTexto(textoNorm, nombreNorm, palabrasPlato);
+      const respondePresentacion = !match && (ultimoAsistente?.texto.includes(`¿Qué tamaño prefiere de ${plato.nombre}?`) || ultimoAsistente?.texto.includes(`¿Qué presentación prefiere de ${plato.nombre}?`))
+        && plato.variantes?.some((v) => textoNorm.includes(this.normalizar(v.nombre)));
+      if (respondePresentacion) match = { indice: 0 };
 
       if (match) {
+        if (soloConsultaPrecio) {
+          const precios = plato.variantes?.length
+            ? plato.variantes.map((v) => `${v.nombre}: Bs. ${Number(v.precio).toFixed(2)}`).join(', ')
+            : `${plato.descripcion?.match(/\b\d+(?:[.,]\d+)?\s*(?:litros?|ml)\b/i)?.[0] ? `${plato.descripcion.match(/\b\d+(?:[.,]\d+)?\s*(?:litros?|ml)\b/i)![0]}: ` : ''}Bs. ${Number(plato.precioVenta).toFixed(2)} por unidad`;
+          const disponibilidad = !plato.enHorario ? ' (fuera de horario)' :
+            plato.controlarStock && plato.stockActual != null && plato.stockActual <= 0 ? ' (agotado)' : '';
+          consultasPrecio.push(`${plato.nombre}: ${precios}${disponibilidad}`);
+          continue;
+        }
         // ── CONTROL DE HORARIO EN TIEMPO REAL ──
         if (!plato.enHorario) {
           const rango = plato.horaInicio
@@ -429,7 +459,9 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
           }
         }
 
-        let cantidad = this.extraerCantidad(textoNorm, match.indice);
+        const textoCantidad = respondePresentacion ? this.normalizar(ultimoUsuario?.texto || '') : textoNorm;
+        const indiceCantidad = respondePresentacion ? Math.max(0, textoCantidad.indexOf(nombreNorm)) : match.indice;
+        let cantidad = this.extraerCantidad(textoCantidad, indiceCantidad);
         const notas = this.extraerNotas(textoNorm);
 
         let precioUnitario = Number(plato.precioVenta);
@@ -447,13 +479,17 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
               break;
             }
           }
-          const vElegida = varianteEncontrada || variantesOrdenadas[0];
+          if (!varianteEncontrada) {
+            presentacionesPendientes.push(`¿Qué tamaño prefiere de ${plato.nombre}? ${variantesOrdenadas.map((v) => `${v.nombre}: Bs. ${Number(v.precio).toFixed(2)}`).join('; ')}.`);
+            continue;
+          }
+          const vElegida = varianteEncontrada;
           varianteId = vElegida.id;
           precioUnitario = Number(vElegida.precio);
           nombreMostrar = `${plato.nombre} (${vElegida.nombre})`;
         }
 
-        const idxExistente = itemsEncontrados.findIndex((i) => i.platoId === plato.id);
+        const idxExistente = itemsEncontrados.findIndex((i) => i.platoId === plato.id && (i.varianteId || '') === (varianteId || ''));
         if (idxExistente >= 0) {
           // Si ya existía en comanda previa y el cliente corrige cantidad o variante
           const existente = itemsEncontrados[idxExistente];
@@ -519,10 +555,22 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
     if (avisosStockAjustado.length > 0) {
       complementoAvisos += `\nNota de disponibilidad: ${avisosStockAjustado.join('; ')}.`;
     }
+    if (presentacionesPendientes.length > 0) complementoAvisos += `\n${presentacionesPendientes.join(' ')}`;
 
-    if (itemsEncontrados.length > 0) {
-      const resumen = itemsEncontrados.map((i) => `${i.cantidad}x ${i.nombre}`).join(', ');
-      mensaje = `¡Con mucho gusto! He registrado en su pedido: ${resumen}.${complementoAvisos} El total estimado es Bs. ${total.toFixed(2)}. ¿Desea agregar algo más o confirmamos su orden a cocina?`;
+    if (soloConsultaPrecio) {
+      mensaje = consultasPrecio.length
+        ? `Con gusto. ${consultasPrecio.join('; ')}. ¿Desea agregar algo a su pedido?`
+        : 'No encontré ese producto en la carta. Puede consultar la carta digital o indicarme su nombre.';
+      estado = itemsEncontrados.length ? 'TOMANDO_PEDIDO' : 'SALUDO';
+    } else if (itemsEncontrados.length > 0) {
+      const resumen = itemsEncontrados.map((i) => {
+        const descripcion = platosMap.get(i.platoId)?.descripcion;
+        const medida = !i.varianteId && descripcion?.match(/\b\d+(?:[.,]\d+)?\s*(?:litros?|ml)\b/i)?.[0];
+        return `${i.cantidad} × ${i.nombre}${medida ? ` (${medida})` : ''} (Bs. ${i.precioUnitario.toFixed(2)} c/u): Bs. ${(i.cantidad * i.precioUnitario).toFixed(2)}`;
+      }).join('; ');
+      mensaje = `Con mucho gusto. En su pedido: ${resumen}.${complementoAvisos} Total de esta ronda: Bs. ${total.toFixed(2)}. ¿Desea agregar algo más o enviar su pedido a cocina?`;
+    } else if (presentacionesPendientes.length > 0) {
+      mensaje = presentacionesPendientes.join(' ');
     } else if (avisosFueraHorario.length > 0) {
       estado = 'TOMANDO_PEDIDO';
       const sugeridos = platos
@@ -692,7 +740,8 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
     };
 
     // Buscar en una ventana de 40 chars antes del match
-    const ventana = texto.substring(Math.max(0, indice - 40), indice + 5);
+    const ventana = texto.substring(Math.max(0, indice - 40), indice + 5)
+      .replace(/\b\d+(?:\s+\d+)?\s*(?:litros?|ml)\b/g, ' ');
 
     // Buscar número escrito
     for (const [palabra, valor] of Object.entries(numerosTextuales)) {
@@ -768,6 +817,7 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
       select: {
         id: true,
         nombre: true,
+        descripcion: true,
         precioVenta: true,
         categoriaId: true,
         horaInicio: true,
@@ -798,6 +848,7 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
       return {
         id: p.id,
         nombre: p.nombre,
+        descripcion: p.descripcion,
         precioVenta: Number(p.precioVenta),
         categoriaId: p.categoriaId,
         horaInicio: p.horaInicio,

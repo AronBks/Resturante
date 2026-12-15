@@ -313,22 +313,25 @@ async function main() {
     // ── GASEOSAS ──
     {
       nombre: 'Coca Cola',
-      descripcion: 'Botella familiar 2.5 Litros bien helada para compartir en mesa.',
+      descripcion: 'Gaseosa Coca-Cola en botella de 2,5 o 3 litros.',
       precioVenta: 20,
+      variantes: [{ nombre: '2,5 litros', precio: 20 }, { nombre: '3 litros', precio: 25 }],
       imagenUrl: IMG.gaseosa,
       categoriaId: catGaseosas.id,
     },
     {
       nombre: 'Fanta',
-      descripcion: 'Botella familiar 2.5 Litros bien helada.',
+      descripcion: 'Gaseosa Fanta en botella de 2,5 o 3 litros.',
       precioVenta: 20,
+      variantes: [{ nombre: '2,5 litros', precio: 20 }, { nombre: '3 litros', precio: 25 }],
       imagenUrl: IMG.gaseosa,
       categoriaId: catGaseosas.id,
     },
     {
       nombre: 'Sprite',
-      descripcion: 'Botella familiar 2.5 Litros bien helada.',
+      descripcion: 'Gaseosa Sprite en botella de 2,5 o 3 litros.',
       precioVenta: 20,
+      variantes: [{ nombre: '2,5 litros', precio: 20 }, { nombre: '3 litros', precio: 25 }],
       imagenUrl: IMG.gaseosa,
       categoriaId: catGaseosas.id,
     },
@@ -341,8 +344,8 @@ async function main() {
     },
     {
       nombre: 'Cascada',
-      descripcion: 'Bebida tradicional botella familiar 2 Litros.',
-      precioVenta: 18,
+      descripcion: 'Bebida tradicional, botella de 3 litros.',
+      precioVenta: 20,
       imagenUrl: IMG.gaseosa,
       categoriaId: catGaseosas.id,
     },
@@ -350,21 +353,21 @@ async function main() {
     // ── JUGOS ──
     {
       nombre: 'Del Valle',
-      descripcion: 'Jugo de frutas natural Del Valle. Botella personal.',
+      descripcion: 'Jugo de frutas Del Valle, botella de 1 litro.',
       precioVenta: 18,
       imagenUrl: IMG.jugo,
       categoriaId: catJugos.id,
     },
     {
       nombre: 'Acuarius',
-      descripcion: 'Bebida isotónica Acuarius. Botella personal.',
+      descripcion: 'Bebida isotónica Acuarius, botella de 1 litro.',
       precioVenta: 18,
       imagenUrl: IMG.jugo,
       categoriaId: catJugos.id,
     },
     {
       nombre: 'Pura Vida',
-      descripcion: 'Jugo natural de frutas Pura Vida. Botella personal.',
+      descripcion: 'Jugo de frutas Pura Vida, botella de 2 litros.',
       precioVenta: 18,
       imagenUrl: IMG.jugo,
       categoriaId: catJugos.id,
@@ -386,16 +389,23 @@ async function main() {
     // ── CERVEZA ──
     {
       nombre: 'Huari',
-      descripcion: 'Cerveza nacional boliviana Huari. Botella.',
+      descripcion: 'Cerveza Huari, botella de 620 ml.',
       precioVenta: 25,
       imagenUrl: IMG.cerveza,
       categoriaId: catCerveza.id,
     },
     {
       nombre: 'Paceña',
-      descripcion: 'Cerveza nacional boliviana Paceña. Botella.',
+      descripcion: 'Cerveza Paceña, botella de 710 ml.',
       precioVenta: 20,
       imagenUrl: IMG.cerveza,
+      categoriaId: catCerveza.id,
+    },
+    {
+      nombre: 'Bi-cervecina El Inca',
+      descripcion: 'Bi-cervecina El Inca, botella de 1 litro.',
+      precioVenta: 20,
+      imagenUrl: '/public/platos/bicervecinaelinca.webp',
       categoriaId: catCerveza.id,
     },
   ];

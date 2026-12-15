@@ -281,15 +281,11 @@
       </div>
     }
 
-    @if (iaDesconectada() || modoLocalActivo()) {
+    @if (iaDesconectada()) {
       <div class="ia-offline-banner" id="ia-offline-fallback">
         <div class="ia-offline-header">
           <lucide-icon name="bell" [size]="16" class="offline-icon"></lucide-icon>
-          @if (iaDesconectada()) {
-            <span>Sin conexión con el servidor. Opciones disponibles:</span>
-          } @else {
-            <span>Modo Contingencia Local (sin Internet externo): puedes seguir pidiendo o elegir una opción:</span>
-          }
+          <span>Sin conexión con el servidor. Opciones disponibles:</span>
         </div>
         <div class="ia-offline-actions">
           <button type="button" class="btn-offline-carta" (click)="toggleDrawerCarta()" id="btn-offline-carta">
@@ -306,6 +302,13 @@
             <lucide-icon name="concierge-bell" [size]="15"></lucide-icon>
             <span>{{ meseroLlamado() ? 'Mesero Notificado' : (llamandoMesero() ? 'Llamando...' : 'Llamar al Mesero') }}</span>
           </button>
+        </div>
+      </div>
+    } @else if (modoLocalActivo()) {
+      <div class="ia-offline-banner" id="ia-local-fallback">
+        <div class="ia-offline-header">
+          <lucide-icon name="bell" [size]="16" class="offline-icon"></lucide-icon>
+          <span>El asistente está respondiendo en modo simplificado. Si necesitas ayuda, consulta al personal.</span>
         </div>
       </div>
     }
@@ -714,7 +717,7 @@
                         <div class="card-visual-side">
                           <div class="plato-thumb-box">
                             @if (getPlatoImageUrl(item.plato)) {
-                              <img [src]="getPlatoImageUrl(item.plato)" [alt]="item.plato.nombre" class="plato-thumb" loading="lazy" />
+                              <img [src]="getPlatoImageUrl(item.plato)" [alt]="item.plato.nombre" class="plato-thumb" [class.plato-thumb--inca]="item.plato.imagenUrl?.includes('bicervecinaelinca.webp')" loading="lazy" />
                             } @else {
                               <div class="plato-thumb-fallback">
                                 <lucide-icon name="utensils" [size]="24" class="gold-fallback-icon"></lucide-icon>
@@ -844,7 +847,7 @@
         <!-- Cabecera Fotográfica Grande -->
         <div class="detalle-hero-media">
           @if (getPlatoImageUrl(detalle.plato)) {
-            <img [src]="getPlatoImageUrl(detalle.plato)" [alt]="detalle.plato.nombre" class="detalle-hero-img" />
+            <img [src]="getPlatoImageUrl(detalle.plato)" [alt]="detalle.plato.nombre" class="detalle-hero-img" [class.detalle-hero-img--inca]="detalle.plato.imagenUrl?.includes('bicervecinaelinca.webp')" />
           } @else {
             <div class="detalle-hero-fallback">
               <lucide-icon name="utensils" [size]="42"></lucide-icon>

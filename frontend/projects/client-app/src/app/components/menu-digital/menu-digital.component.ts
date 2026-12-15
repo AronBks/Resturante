@@ -287,6 +287,7 @@ export class MenuDigitalComponent implements OnInit, OnDestroy {
       raw.includes('pura') ||
       raw.includes('vida') ||
       raw.includes('huari') ||
+      raw.includes('bicervecina') ||
       raw.includes('pacen')
     );
   }
