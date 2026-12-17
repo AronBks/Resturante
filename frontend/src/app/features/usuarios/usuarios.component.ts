@@ -15,14 +15,10 @@ export enum RolUsuario {
 
 export interface MiembroEquipo {
   id: string;
-  staffId: string;
   nombre: string;
   email: string;
-  telefono: string;
   rol: RolUsuario;
   activo: boolean;
-  ultimoAcceso: string;
-  avatarUrl: string;
 }
 
 @Component({
@@ -49,25 +45,25 @@ export interface MiembroEquipo {
           </div>
           <h1 class="font-playfair">Equipo de Trabajo</h1>
           <p class="header-desc">
-            Administra las cuentas de acceso, roles operativos y permisos del personal del restaurante.
+            Consulta y administra los accesos y roles del personal.
           </p>
         </div>
 
         <div class="header-actions">
-          <button type="button" class="btn-refresh" (click)="cargarUsuariosServidor()" title="Actualizar lista">
+          <button type="button" class="btn-refresh" (click)="cargarUsuariosServidor()" title="Actualizar lista" [disabled]="cargando()">
             <lucide-icon name="refresh-cw" [size]="15" [class.spinning]="cargando()"></lucide-icon>
-            <span>Sincronizar</span>
+            <span>Actualizar</span>
           </button>
 
           <button type="button" class="btn-nuevo-personal" (click)="abrirModalCrear()">
             <lucide-icon name="user-plus" [size]="16"></lucide-icon>
-            <span>Nuevo Personal</span>
+            <span>Agregar persona</span>
           </button>
         </div>
       </header>
 
       <!-- KPI Summary Cards (Administración, Cocina, Caja y Salón) -->
-      <section class="kpi-cards-grid">
+      <section class="kpi-cards-grid" *ngIf="miembros().length || (!cargando() && !errorCarga())" aria-label="Resumen de cuentas">
         
         <!-- Card 1: Total Personal -->
         <article class="kpi-card">
@@ -77,7 +73,7 @@ export interface MiembroEquipo {
           <div class="kpi-info">
             <span class="kpi-label">TOTAL PERSONAL</span>
             <strong class="kpi-value font-playfair">{{ totalStaffCount() }}</strong>
-            <span class="kpi-subtext">Miembros registrados</span>
+            <span class="kpi-subtext">Cuentas registradas</span>
           </div>
         </article>
 
@@ -90,7 +86,7 @@ export interface MiembroEquipo {
             <span class="kpi-label">COCINA</span>
             <strong class="kpi-value font-playfair">{{ cocinaCount() }}</strong>
             <span class="kpi-subtext text-amber">
-              <span class="dot-amber"></span> Preparación de pedidos
+              Cuentas habilitadas
             </span>
           </div>
         </article>
@@ -104,7 +100,7 @@ export interface MiembroEquipo {
             <span class="kpi-label">CAJA</span>
             <strong class="kpi-value font-playfair">{{ cajerosCount() }}</strong>
             <span class="kpi-subtext text-emerald">
-              <span class="dot-online"></span> Cobros y cierre de turno
+              Cuentas habilitadas
             </span>
           </div>
         </article>
@@ -117,7 +113,7 @@ export interface MiembroEquipo {
           <div class="kpi-info">
             <span class="kpi-label">MESEROS DE SALÓN</span>
             <strong class="kpi-value font-playfair">{{ meserosCount() }}</strong>
-            <span class="kpi-subtext">Atención en mesas</span>
+            <span class="kpi-subtext">Cuentas habilitadas</span>
           </div>
         </article>
 
@@ -127,7 +123,7 @@ export interface MiembroEquipo {
             <lucide-icon name="user-check" [size]="20"></lucide-icon>
           </div>
           <div class="kpi-info">
-            <span class="kpi-label">ACTIVOS EN TURNO</span>
+            <span class="kpi-label">ACCESOS HABILITADOS</span>
             <strong class="kpi-value font-playfair">{{ activosAhoraCount() }}</strong>
             <span class="kpi-subtext">Cuentas habilitadas</span>
           </div>
@@ -144,7 +140,8 @@ export interface MiembroEquipo {
             <lucide-icon name="search" [size]="15" class="search-ico"></lucide-icon>
             <input
               type="text"
-              placeholder="Buscar por nombre, email o ID..."
+              placeholder="Buscar por nombre o correo"
+              aria-label="Buscar por nombre o correo"
               [ngModel]="searchQuery()"
               (ngModelChange)="searchQuery.set($event)"
               class="input-search"
@@ -190,6 +187,7 @@ export interface MiembroEquipo {
         </div>
       </section>
 
+      <div *ngIf="errorCarga() && miembros().length" class="team-error" role="alert">{{ errorCarga() }} Los datos visibles pueden no estar actualizados. <button type="button" (click)="cargarUsuariosServidor()">Reintentar</button></div>
       <!-- Main Table Section -->
       <section class="table-container-card">
         <div class="table-responsive-box scrollbar-custom">
@@ -197,10 +195,9 @@ export interface MiembroEquipo {
             <thead>
               <tr>
                 <th class="th-usuario">USUARIO</th>
-                <th class="th-contacto">CONTACTO</th>
+                <th class="th-contacto">CORREO DE ACCESO</th>
                 <th class="th-rol">ROL EN EL SISTEMA</th>
                 <th class="th-estado">ESTADO</th>
-                <th class="th-acceso">ÚLTIMO ACCESO</th>
                 <th class="th-acciones text-right">ACCIONES</th>
               </tr>
             </thead>
@@ -209,11 +206,10 @@ export interface MiembroEquipo {
                 <tr [class.row-inactive]="!user.activo">
                   
                   <!-- Usuario (Avatar + Nombre + Código ID) -->
-                  <td class="td-usuario">
+                  <td class="td-usuario" data-label="Persona">
                     <div class="user-profile-cell">
                       <div class="avatar-ring" [ngClass]="getAvatarRingClass(user.rol)">
-                        <img [src]="user.avatarUrl" [alt]="user.nombre" class="avatar-photo" />
-                        <span class="online-indicator" [class.is-active]="user.activo"></span>
+                        <span class="avatar-initials" aria-hidden="true">{{ iniciales(user.nombre) }}</span>
                       </div>
                       <div class="user-text-info">
                         <div class="user-name-line">
@@ -222,27 +218,23 @@ export interface MiembroEquipo {
                             <span class="badge-self-user">Tú (Sesión)</span>
                           }
                         </div>
-                        <span class="user-staff-id">{{ user.staffId }}</span>
+                        <span class="user-staff-id">{{ user.activo ? 'Cuenta habilitada' : 'Acceso suspendido' }}</span>
                       </div>
                     </div>
                   </td>
 
                   <!-- Contacto (Email + Teléfono bien formateados) -->
-                  <td class="td-contacto">
+                  <td class="td-contacto" data-label="Correo de acceso">
                     <div class="contact-stack">
                       <a [href]="'mailto:' + user.email" class="contact-item email-link" title="Enviar correo">
                         <lucide-icon name="mail" [size]="12"></lucide-icon>
                         <span>{{ user.email }}</span>
                       </a>
-                      <span class="contact-item phone-number">
-                        <lucide-icon name="phone" [size]="12"></lucide-icon>
-                        <span>{{ user.telefono }}</span>
-                      </span>
                     </div>
                   </td>
 
                   <!-- Rol del Sistema -->
-                  <td class="td-rol">
+                  <td class="td-rol" data-label="Rol">
                     <div class="role-badge" [ngClass]="getRoleBadgeClass(user.rol)">
                       <lucide-icon [name]="getRoleIcon(user.rol)" [size]="13"></lucide-icon>
                       <span>{{ getRolLabel(user.rol) }}</span>
@@ -250,39 +242,33 @@ export interface MiembroEquipo {
                   </td>
 
                   <!-- Estado (Interactivo: Activo / Suspendido) -->
-                  <td class="td-estado">
+                  <td class="td-estado" data-label="Estado">
                     <button
                       type="button"
                       class="status-toggle-pill"
                       [class.active-pill]="user.activo"
                       [class.disabled-pill]="user.id === currentUserId()"
                       [disabled]="user.id === currentUserId()"
-                      (click)="toggleEstado(user)"
-                      [title]="user.id === currentUserId() ? 'Tu sesión actual activa (No puedes suspender tu propia cuenta)' : (user.activo ? 'Clic para suspender acceso' : 'Clic para reactivar cuenta')"
+                      (click)="abrirModalEliminar(user)"
+                      [title]="user.id === currentUserId() ? 'No puedes suspender tu propia cuenta' : (user.activo ? 'Suspender acceso' : 'Reactivar acceso')"
                     >
                       <span class="status-pulse-dot"></span>
                       <span>{{ user.activo ? 'Activo' : 'Suspendido' }}</span>
                     </button>
                   </td>
 
-                  <!-- Último Acceso -->
-                  <td class="td-acceso">
-                    <div class="access-cell">
-                      <lucide-icon name="clock" [size]="12" class="access-clock-icon"></lucide-icon>
-                      <span class="access-time-text">{{ user.ultimoAcceso }}</span>
-                    </div>
-                  </td>
-
                   <!-- Acciones de Administración -->
-                  <td class="td-acciones text-right">
+                  <td class="td-acciones text-right" data-label="Acciones">
                     <div class="action-buttons-group">
                       <button
                         type="button"
                         class="btn-action-icon btn-edit"
                         (click)="abrirModalEditar(user)"
                         title="Editar datos del empleado"
+                        [attr.aria-label]="'Editar datos de ' + user.nombre"
                       >
                         <lucide-icon name="pencil" [size]="14"></lucide-icon>
+                        <span class="action-label">Editar</span>
                       </button>
 
                       <button
@@ -290,8 +276,10 @@ export interface MiembroEquipo {
                         class="btn-action-icon btn-key"
                         (click)="abrirModalPassword(user)"
                         title="Resetear contraseña"
+                        [attr.aria-label]="'Cambiar contraseña de ' + user.nombre"
                       >
                         <lucide-icon name="key" [size]="14"></lucide-icon>
+                        <span class="action-label">Contraseña</span>
                       </button>
 
                       <button
@@ -300,9 +288,11 @@ export interface MiembroEquipo {
                         [class.disabled-action]="user.id === currentUserId()"
                         [disabled]="user.id === currentUserId()"
                         (click)="abrirModalEliminar(user)"
-                        [title]="user.id === currentUserId() ? 'Por seguridad, no puedes darte de baja a ti mismo' : 'Dar de baja'"
+                        [title]="user.id === currentUserId() ? 'No puedes suspender tu propia cuenta' : (user.activo ? 'Suspender acceso' : 'Reactivar acceso')"
+                        [attr.aria-label]="(user.activo ? 'Suspender acceso de ' : 'Reactivar acceso de ') + user.nombre"
                       >
-                        <lucide-icon name="trash-2" [size]="14"></lucide-icon>
+                        <lucide-icon [name]="user.activo ? 'user-x' : 'user-check'" [size]="14"></lucide-icon>
+                        <span class="action-label">{{ user.activo ? 'Suspender' : 'Reactivar' }}</span>
                       </button>
                     </div>
                   </td>
@@ -310,13 +300,14 @@ export interface MiembroEquipo {
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="6" class="table-empty-cell">
+                  <td colspan="5" class="table-empty-cell">
                     <div class="empty-state-box">
                       <lucide-icon name="users" [size]="32" class="empty-ico"></lucide-icon>
-                      <p>No se encontraron miembros del equipo con los criterios de búsqueda.</p>
-                      <button type="button" class="btn-clear-search" (click)="limpiarFiltros()">
+                      <p>{{ cargando() ? 'Cargando equipo…' : errorCarga() ? errorCarga() : 'No se encontraron personas con estos filtros.' }}</p>
+                      <button *ngIf="!cargando() && !errorCarga()" type="button" class="btn-clear-search" (click)="limpiarFiltros()">
                         Restablecer Filtros
                       </button>
+                      <button *ngIf="errorCarga() && !cargando()" type="button" class="btn-clear-search" (click)="cargarUsuariosServidor()">Reintentar</button>
                     </div>
                   </td>
                 </tr>
@@ -338,7 +329,7 @@ export interface MiembroEquipo {
                 <div class="badge-role-lead">NUEVO ACCESO</div>
                 <h2 class="modal-title font-playfair">Registrar Miembro del Equipo</h2>
               </div>
-              <button type="button" class="btn-close-modal" (click)="cerrarModales()">
+              <button type="button" class="btn-close-modal" aria-label="Cerrar ventana" (click)="cerrarModales()">
                 <lucide-icon name="x" [size]="18"></lucide-icon>
               </button>
             </div>
@@ -371,18 +362,6 @@ export interface MiembroEquipo {
                 />
               </div>
 
-              <!-- Teléfono -->
-              <div class="form-field">
-                <label>Teléfono Celular *</label>
-                <input
-                  type="text"
-                  [(ngModel)]="nuevoUsuario.telefono"
-                  name="telefono"
-                  placeholder="Ej: +591 71234567"
-                  class="form-input"
-                />
-              </div>
-
               <!-- Rol del Sistema (Cards Táctiles) -->
               <div class="form-field">
                 <label>Rol Asignado en el Restaurante *</label>
@@ -392,7 +371,10 @@ export interface MiembroEquipo {
                   <div
                     class="role-select-card"
                     [class.selected]="nuevoUsuario.rol === RolUsuario.ADMIN"
+                    role="button" tabindex="0" [attr.aria-pressed]="nuevoUsuario.rol === RolUsuario.ADMIN"
                     (click)="nuevoUsuario.rol = RolUsuario.ADMIN"
+                    (keydown.enter)="nuevoUsuario.rol = RolUsuario.ADMIN"
+                    (keydown.space)="$event.preventDefault(); nuevoUsuario.rol = RolUsuario.ADMIN"
                   >
                     <div class="r-icon r-gold">
                       <lucide-icon name="shield" [size]="18"></lucide-icon>
@@ -407,7 +389,10 @@ export interface MiembroEquipo {
                   <div
                     class="role-select-card"
                     [class.selected]="nuevoUsuario.rol === RolUsuario.CHEF"
+                    role="button" tabindex="0" [attr.aria-pressed]="nuevoUsuario.rol === RolUsuario.CHEF"
                     (click)="nuevoUsuario.rol = RolUsuario.CHEF"
+                    (keydown.enter)="nuevoUsuario.rol = RolUsuario.CHEF"
+                    (keydown.space)="$event.preventDefault(); nuevoUsuario.rol = RolUsuario.CHEF"
                   >
                     <div class="r-icon r-amber">
                       <lucide-icon name="concierge-bell" [size]="18"></lucide-icon>
@@ -422,7 +407,10 @@ export interface MiembroEquipo {
                   <div
                     class="role-select-card"
                     [class.selected]="nuevoUsuario.rol === RolUsuario.CAJERO"
+                    role="button" tabindex="0" [attr.aria-pressed]="nuevoUsuario.rol === RolUsuario.CAJERO"
                     (click)="nuevoUsuario.rol = RolUsuario.CAJERO"
+                    (keydown.enter)="nuevoUsuario.rol = RolUsuario.CAJERO"
+                    (keydown.space)="$event.preventDefault(); nuevoUsuario.rol = RolUsuario.CAJERO"
                   >
                     <div class="r-icon r-emerald">
                       <lucide-icon name="landmark" [size]="18"></lucide-icon>
@@ -437,7 +425,10 @@ export interface MiembroEquipo {
                   <div
                     class="role-select-card"
                     [class.selected]="nuevoUsuario.rol === RolUsuario.MESERO"
+                    role="button" tabindex="0" [attr.aria-pressed]="nuevoUsuario.rol === RolUsuario.MESERO"
                     (click)="nuevoUsuario.rol = RolUsuario.MESERO"
+                    (keydown.enter)="nuevoUsuario.rol = RolUsuario.MESERO"
+                    (keydown.space)="$event.preventDefault(); nuevoUsuario.rol = RolUsuario.MESERO"
                   >
                     <div class="r-icon r-purple">
                       <lucide-icon name="utensils-crossed" [size]="18"></lucide-icon>
@@ -468,7 +459,8 @@ export interface MiembroEquipo {
                     type="button"
                     class="btn-toggle-eye"
                     (click)="mostrarPassword.set(!mostrarPassword())"
-                    tabindex="-1"
+                    [attr.aria-label]="mostrarPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                    [attr.aria-pressed]="mostrarPassword()"
                   >
                     <lucide-icon [name]="mostrarPassword() ? 'eye-off' : 'eye'" [size]="16"></lucide-icon>
                   </button>
@@ -509,7 +501,7 @@ export interface MiembroEquipo {
                 <div class="badge-role-lead">ACTUALIZACIÓN</div>
                 <h2 class="modal-title font-playfair">Editar Datos de Empleado</h2>
               </div>
-              <button type="button" class="btn-close-modal" (click)="cerrarModales()">
+              <button type="button" class="btn-close-modal" aria-label="Cerrar ventana" (click)="cerrarModales()">
                 <lucide-icon name="x" [size]="18"></lucide-icon>
               </button>
             </div>
@@ -538,16 +530,6 @@ export interface MiembroEquipo {
                 />
               </div>
 
-              <div class="form-field">
-                <label>Teléfono Celular *</label>
-                <input
-                  type="text"
-                  [(ngModel)]="formEditar.telefono"
-                  name="telefono"
-                  class="form-input"
-                />
-              </div>
-
               <!-- Selector de Rol -->
               <div class="form-field">
                 <label>Rol Asignado *</label>
@@ -556,7 +538,10 @@ export interface MiembroEquipo {
                   <div
                     class="role-select-card"
                     [class.selected]="formEditar.rol === RolUsuario.ADMIN"
+                    role="button" tabindex="0" [attr.aria-pressed]="formEditar.rol === RolUsuario.ADMIN"
                     (click)="formEditar.rol = RolUsuario.ADMIN"
+                    (keydown.enter)="formEditar.rol = RolUsuario.ADMIN"
+                    (keydown.space)="$event.preventDefault(); formEditar.rol = RolUsuario.ADMIN"
                   >
                     <div class="r-icon r-gold">
                       <lucide-icon name="shield" [size]="18"></lucide-icon>
@@ -570,7 +555,10 @@ export interface MiembroEquipo {
                   <div
                     class="role-select-card"
                     [class.selected]="formEditar.rol === RolUsuario.CHEF"
+                    role="button" tabindex="0" [attr.aria-pressed]="formEditar.rol === RolUsuario.CHEF"
                     (click)="formEditar.rol = RolUsuario.CHEF"
+                    (keydown.enter)="formEditar.rol = RolUsuario.CHEF"
+                    (keydown.space)="$event.preventDefault(); formEditar.rol = RolUsuario.CHEF"
                   >
                     <div class="r-icon r-amber">
                       <lucide-icon name="concierge-bell" [size]="18"></lucide-icon>
@@ -584,7 +572,10 @@ export interface MiembroEquipo {
                   <div
                     class="role-select-card"
                     [class.selected]="formEditar.rol === RolUsuario.CAJERO"
+                    role="button" tabindex="0" [attr.aria-pressed]="formEditar.rol === RolUsuario.CAJERO"
                     (click)="formEditar.rol = RolUsuario.CAJERO"
+                    (keydown.enter)="formEditar.rol = RolUsuario.CAJERO"
+                    (keydown.space)="$event.preventDefault(); formEditar.rol = RolUsuario.CAJERO"
                   >
                     <div class="r-icon r-emerald">
                       <lucide-icon name="landmark" [size]="18"></lucide-icon>
@@ -598,7 +589,10 @@ export interface MiembroEquipo {
                   <div
                     class="role-select-card"
                     [class.selected]="formEditar.rol === RolUsuario.MESERO"
+                    role="button" tabindex="0" [attr.aria-pressed]="formEditar.rol === RolUsuario.MESERO"
                     (click)="formEditar.rol = RolUsuario.MESERO"
+                    (keydown.enter)="formEditar.rol = RolUsuario.MESERO"
+                    (keydown.space)="$event.preventDefault(); formEditar.rol = RolUsuario.MESERO"
                   >
                     <div class="r-icon r-purple">
                       <lucide-icon name="utensils-crossed" [size]="18"></lucide-icon>
@@ -645,7 +639,7 @@ export interface MiembroEquipo {
                 <div class="badge-role-lead">SEGURIDAD</div>
                 <h2 class="modal-title font-playfair">Resetear Contraseña</h2>
               </div>
-              <button type="button" class="btn-close-modal" (click)="cerrarModales()">
+              <button type="button" class="btn-close-modal" aria-label="Cerrar ventana" (click)="cerrarModales()">
                 <lucide-icon name="x" [size]="18"></lucide-icon>
               </button>
             </div>
@@ -699,9 +693,9 @@ export interface MiembroEquipo {
             <div class="modal-header">
               <div class="modal-header-text">
                 <div class="badge-danger-lead">CONFIRMACIÓN</div>
-                <h2 class="modal-title font-playfair">Dar de Baja Personal</h2>
+                <h2 class="modal-title font-playfair">{{ usuarioSeleccionado()?.activo ? 'Suspender acceso' : 'Reactivar acceso' }}</h2>
               </div>
-              <button type="button" class="btn-close-modal" (click)="cerrarModales()">
+              <button type="button" class="btn-close-modal" aria-label="Cerrar ventana" (click)="cerrarModales()">
                 <lucide-icon name="x" [size]="18"></lucide-icon>
               </button>
             </div>
@@ -711,11 +705,10 @@ export interface MiembroEquipo {
                 <lucide-icon name="alert-circle" [size]="28"></lucide-icon>
               </div>
               <p>
-                ¿Está seguro de que desea retirar el acceso al sistema a 
-                <strong>{{ usuarioSeleccionado()?.nombre }}</strong>?
+                ¿Deseas {{ usuarioSeleccionado()?.activo ? 'suspender' : 'reactivar' }} el acceso de <strong>{{ usuarioSeleccionado()?.nombre }}</strong>?
               </p>
               <span class="confirm-note">
-                La cuenta será desactivada de forma inmediata impidiendo cualquier nuevo inicio de sesión.
+                {{ usuarioSeleccionado()?.activo ? 'La cuenta quedará suspendida y no podrá iniciar sesión. Podrás reactivarla después.' : 'La persona podrá volver a iniciar sesión con su cuenta.' }}
               </span>
             </div>
 
@@ -723,12 +716,12 @@ export interface MiembroEquipo {
               <button type="button" class="btn-cancel" (click)="cerrarModales()">
                 Cancelar
               </button>
-              <button type="button" class="btn-danger-confirm" (click)="confirmarEliminarUsuario()" [disabled]="guardando()">
+              <button type="button" class="btn-danger-confirm" (click)="confirmarCambiarEstado()" [disabled]="guardando()">
                 @if (guardando()) {
                   <span>Procesando...</span>
                 } @else {
-                  <lucide-icon name="trash-2" [size]="14"></lucide-icon>
-                  <span>Confirmar Baja</span>
+                  <lucide-icon [name]="usuarioSeleccionado()?.activo ? 'user-x' : 'user-check'" [size]="14"></lucide-icon>
+                  <span>{{ usuarioSeleccionado()?.activo ? 'Suspender acceso' : 'Reactivar acceso' }}</span>
                 }
               </button>
             </div>
@@ -757,7 +750,7 @@ export interface MiembroEquipo {
       position: fixed;
       top: 24px;
       right: 28px;
-      z-index: 1000;
+      z-index: 1100;
       background: #181411;
       border: 1px solid rgba(34, 197, 94, 0.4);
       color: #4ade80;
@@ -1785,6 +1778,75 @@ export interface MiembroEquipo {
       }
     }
 
+    /* Diseño compacto y accesible para gestionar accesos. */
+    .avatar-initials {
+      display: flex; align-items: center; justify-content: center;
+      width: 100%; height: 100%; border-radius: 50%;
+      background: #2b2319; color: #edcb70; font-size: .8rem; font-weight: 800;
+    }
+    .action-label { display: none; }
+    .team-error {
+      margin-bottom: 1rem; padding: .9rem 1rem; border: 1px solid #733b3b;
+      border-radius: .7rem; background: #2c1a19; color: #f1b5ae; font-size: .82rem;
+      button { margin-left: .5rem; color: #f7d7a2; background: transparent; border: 0; text-decoration: underline; cursor: pointer; }
+    }
+    .kpi-cards-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .kpi-card { min-width: 0; box-shadow: none; }
+    .btn-refresh:disabled { opacity: .55; cursor: wait; }
+    .role-select-card:focus-visible, .btn-action-icon:focus-visible, .status-toggle-pill:focus-visible,
+    .btn-refresh:focus-visible, .btn-nuevo-personal:focus-visible, .btn-close-modal:focus-visible {
+      outline: 2px solid #e5c158; outline-offset: 3px;
+    }
+    @media (max-width: 1150px) {
+      .kpi-cards-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 760px) {
+      .equipo-wrapper { padding: 6px 4px 32px; }
+      .equipo-header { margin-bottom: 18px; gap: 16px; }
+      .equipo-header .header-titles h1 { font-size: 1.65rem; }
+      .equipo-header .header-actions { width: 100%; }
+      .equipo-header .header-actions button { min-height: 44px; justify-content: center; }
+      .equipo-header .btn-nuevo-personal { flex: 1; }
+      .kpi-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+      .kpi-card { padding: 11px 12px; gap: 10px; border-radius: 11px; }
+      .kpi-card:first-child { grid-column: 1 / -1; }
+      .kpi-card .kpi-icon-circle { width: 36px; height: 36px; border-radius: 10px; }
+      .kpi-card .kpi-info .kpi-value { font-size: 1.4rem; }
+      .kpi-card .kpi-info .kpi-label { font-size: .61rem; }
+      .kpi-card .kpi-info .kpi-subtext { font-size: .68rem; line-height: 1.25; }
+      .toolbar-box { padding: 12px; gap: 10px; }
+      .toolbar-box .toolbar-left { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; flex: 1 1 100%; }
+      .toolbar-box .search-wrapper { grid-column: 1 / -1; min-width: 0; }
+      .toolbar-box .search-wrapper .input-search { min-height: 44px; }
+      .toolbar-box .filter-group { display: grid; gap: 5px; min-width: 0; }
+      .toolbar-box .filter-group .select-custom { width: 100%; min-height: 44px; }
+      .toolbar-right { width: 100%; }
+      .table-container-card { background: transparent; border: 0; box-shadow: none; overflow: visible; }
+      .table-responsive-box { overflow: visible; }
+      .staff-table, .staff-table tbody, .staff-table tr, .staff-table td { display: block; width: 100%; }
+      .staff-table thead { display: none; }
+      .staff-table tbody tr { padding: 14px; margin-bottom: 10px; border: 1px solid #3b3026; border-radius: 12px; background: #191512; }
+      .staff-table tbody tr:hover td { background: transparent; }
+      .staff-table td { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border: 0; text-align: right; }
+      .staff-table td:not(.td-usuario):not(.td-acciones):not(.table-empty-cell)::before { content: attr(data-label); flex: 0 0 auto; color: #a99b8e; font-size: .73rem; }
+      .staff-table td.td-usuario { padding: 0 0 12px; border-bottom: 1px solid #352a21; text-align: left; }
+      .staff-table td.td-contacto { align-items: start; }
+      .staff-table .contact-stack { min-width: 0; align-items: flex-end; }
+      .staff-table .contact-item { max-width: 100%; min-width: 0; }
+      .staff-table .contact-item span { overflow-wrap: anywhere; }
+      .staff-table td.td-acciones { padding: 12px 0 0; border-top: 1px solid #352a21; }
+      .staff-table td.table-empty-cell { display: block; padding: 28px 10px; text-align: center; }
+      .action-buttons-group { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .action-buttons-group .btn-action-icon { width: 100%; min-width: 0; height: auto; min-height: 42px; gap: 5px; padding: 6px 4px; }
+      .action-buttons-group .action-label { display: inline; overflow: hidden; text-overflow: ellipsis; font-size: .68rem; }
+      .modal-backdrop { padding: 10px; align-items: center; }
+      .modal-dialog-box, .modal-dialog-box.modal-small { max-height: 90dvh; }
+      .modal-header { padding: 16px; }
+      .modal-form { padding: 16px; min-height: 0; max-height: none; }
+      .form-field .form-input { min-height: 44px; font-size: 16px; }
+      .modal-footer button { min-height: 44px; justify-content: center; }
+    }
+
     .spinning {
       animation: spin 1s linear infinite;
     }
@@ -1802,6 +1864,7 @@ export class UsuariosComponent implements OnInit {
   readonly RolUsuario = RolUsuario;
 
   cargando = signal<boolean>(false);
+  errorCarga = signal('');
   guardando = signal<boolean>(false);
   searchQuery = signal<string>('');
   selectedRole = signal<string>('TODOS');
@@ -1826,7 +1889,6 @@ export class UsuariosComponent implements OnInit {
   nuevoUsuario = {
     nombre: '',
     email: '',
-    telefono: '+591 ',
     rol: RolUsuario.MESERO,
     password: '',
   };
@@ -1834,7 +1896,6 @@ export class UsuariosComponent implements OnInit {
   formEditar = {
     nombre: '',
     email: '',
-    telefono: '',
     rol: RolUsuario.MESERO,
   };
 
@@ -1847,16 +1908,14 @@ export class UsuariosComponent implements OnInit {
     const e = this.selectedEstado();
 
     return this.miembros().filter((m) => {
-      if (m.email.includes('ia@tukuypaj.com')) {
+      if (m.email.toLowerCase() === 'ia@tukuypaj.com') {
         return false;
       }
 
       const matchQuery =
         !q ||
         m.nombre.toLowerCase().includes(q) ||
-        m.email.toLowerCase().includes(q) ||
-        m.staffId.toLowerCase().includes(q) ||
-        m.telefono.includes(q);
+        m.email.toLowerCase().includes(q);
 
       const matchRole = r === 'TODOS' || m.rol === r;
       const matchEstado =
@@ -1869,7 +1928,7 @@ export class UsuariosComponent implements OnInit {
   });
 
   totalStaffCount = computed(() => {
-    return this.miembros().filter((m) => !m.email.includes('ia@')).length;
+    return this.miembros().filter((m) => m.email.toLowerCase() !== 'ia@tukuypaj.com').length;
   });
 
   cocinaCount = computed(() => {
@@ -1885,7 +1944,7 @@ export class UsuariosComponent implements OnInit {
   });
 
   activosAhoraCount = computed(() => {
-    return this.miembros().filter((m) => m.activo && !m.email.includes('ia@')).length;
+    return this.miembros().filter((m) => m.activo && m.email.toLowerCase() !== 'ia@tukuypaj.com').length;
   });
 
   ngOnInit(): void {
@@ -1894,37 +1953,26 @@ export class UsuariosComponent implements OnInit {
 
   cargarUsuariosServidor(): void {
     this.cargando.set(true);
+    this.errorCarga.set('');
     this.http.get<any>(`${this.baseUrl}/usuarios`).subscribe({
       next: (res) => {
         this.cargando.set(false);
         const users = Array.isArray(res) ? res : res.data || [];
-        if (users.length > 0) {
+        {
           const roleOrder: Record<string, number> = { ADMIN: 1, CAJERO: 2, CHEF: 3, MESERO: 4 };
           const filtrados = users
-            .filter((u: any) => !u.email.includes('ia@'))
+            .filter((u: any) => u.email.toLowerCase() !== 'ia@tukuypaj.com')
             .sort((a: any, b: any) => {
               const diff = (roleOrder[a.rol] || 9) - (roleOrder[b.rol] || 9);
               return diff !== 0 ? diff : a.nombre.localeCompare(b.nombre);
             });
-          const mapped: MiembroEquipo[] = filtrados.map((u: any, idx: number) => {
-            const prefix =
-              u.rol === 'ADMIN'
-                ? 'ADM'
-                : u.rol === 'CHEF'
-                ? 'COC'
-                : u.rol === 'CAJERO'
-                ? 'CAJ'
-                : 'MES';
+          const mapped: MiembroEquipo[] = filtrados.map((u: any) => {
             return {
               id: u.id,
-              staffId: `ID-${prefix}-${String(idx + 1).padStart(2, '0')}`,
               nombre: u.nombre,
               email: u.email,
-              telefono: u.telefono || this.generarTelefonoMock(u.id),
               rol: u.rol,
               activo: u.activo,
-              ultimoAcceso: u.activo ? 'En turno ahora' : 'Ayer, 22:30',
-              avatarUrl: this.generarAvatar(u.nombre, u.id),
             };
           });
           this.miembros.set(mapped);
@@ -1932,20 +1980,13 @@ export class UsuariosComponent implements OnInit {
       },
       error: () => {
         this.cargando.set(false);
-        this.mostrarToast('No se pudieron sincronizar los usuarios del servidor', 'error');
+        this.errorCarga.set('No se pudo cargar el equipo.');
       },
     });
   }
 
-  generarAvatar(nombre: string, id: string): string {
-    const seed = encodeURIComponent(nombre || id);
-    return `https://api.dicebear.com/7.x/initials/svg?seed=${seed}&backgroundColor=221c16,1a1511&textColor=e5c158`;
-  }
-
-  generarTelefonoMock(id: string): string {
-    const hash = Math.abs(id.split('').reduce((acc, char) => acc * 31 + char.charCodeAt(0), 7));
-    const sevenDigits = String(1000000 + (hash % 8999999));
-    return `+591 7${sevenDigits.substring(0, 3)} ${sevenDigits.substring(3, 7)}`;
+  iniciales(nombre: string): string {
+    return nombre.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(parte => Array.from(parte)[0]).join('').toLocaleUpperCase('es');
   }
 
   getRolLabel(rol: RolUsuario): string {
@@ -2019,7 +2060,6 @@ export class UsuariosComponent implements OnInit {
     this.nuevoUsuario = {
       nombre: '',
       email: '',
-      telefono: '+591 ',
       rol: RolUsuario.MESERO,
       password: '',
     };
@@ -2032,7 +2072,6 @@ export class UsuariosComponent implements OnInit {
     this.formEditar = {
       nombre: user.nombre,
       email: user.email,
-      telefono: user.telefono,
       rol: user.rol,
     };
     this.showModalEditar.set(true);
@@ -2129,7 +2168,6 @@ export class UsuariosComponent implements OnInit {
     const payload = {
       nombre,
       email,
-      telefono: this.formEditar.telefono,
       rol: this.formEditar.rol,
     };
 
@@ -2172,30 +2210,7 @@ export class UsuariosComponent implements OnInit {
     });
   }
 
-  toggleEstado(user: MiembroEquipo): void {
-    if (user.id === this.currentUserId()) {
-      this.mostrarToast('Por seguridad, no puedes suspender tu propia cuenta activa', 'error');
-      return;
-    }
-
-    this.http.patch<any>(`${this.baseUrl}/usuarios/${user.id}/toggle-active`, {}).subscribe({
-      next: (res) => {
-        const estadoActualizado = res.activo !== undefined ? res.activo : !user.activo;
-        user.activo = estadoActualizado;
-        this.miembros.update((arr) =>
-          arr.map((item) => (item.id === user.id ? { ...item, activo: estadoActualizado } : item))
-        );
-        const texto = estadoActualizado ? 'Cuenta activada' : 'Acceso suspendido';
-        this.mostrarToast(`${texto} para ${user.nombre}`, 'success');
-      },
-      error: (err) => {
-        const msg = err.error?.message || 'Error al modificar el estado de la cuenta';
-        this.mostrarToast(msg, 'error');
-      },
-    });
-  }
-
-  confirmarEliminarUsuario(): void {
+  confirmarCambiarEstado(): void {
     const user = this.usuarioSeleccionado();
     if (!user) return;
 
@@ -2205,16 +2220,16 @@ export class UsuariosComponent implements OnInit {
     }
 
     this.guardando.set(true);
-    this.http.delete<any>(`${this.baseUrl}/usuarios/${user.id}`).subscribe({
+    this.http.patch<any>(`${this.baseUrl}/usuarios/${user.id}/toggle-active`, {}).subscribe({
       next: () => {
         this.guardando.set(false);
         this.cerrarModales();
-        this.mostrarToast(`El personal ${user.nombre} ha sido retirado del sistema`, 'success');
+        this.mostrarToast(`${user.activo ? 'Acceso suspendido' : 'Acceso reactivado'} para ${user.nombre}`, 'success');
         this.cargarUsuariosServidor();
       },
       error: (err) => {
         this.guardando.set(false);
-        const msg = err.error?.message || 'Error al dar de baja al usuario';
+        const msg = err.error?.message || 'No se pudo cambiar el acceso del usuario';
         this.mostrarToast(msg, 'error');
       },
     });

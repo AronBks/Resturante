@@ -19,6 +19,7 @@ import {
   Minus,
   Trash2,
   Eye,
+  EyeOff,
   Pencil,
   Search,
   Printer,
@@ -87,6 +88,7 @@ import {
 } from 'lucide-angular';
 
 export const appIcons = {
+  EyeOff,
   Menu,
   Ban,
   Star,
