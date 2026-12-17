@@ -16,6 +16,18 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 export class AuditoriaController {
   constructor(private readonly auditoriaService: AuditoriaService) {}
 
+  @Get('consulta')
+  @Roles('ADMIN')
+  consultarActividad(
+    @Query('tipo') tipo?: string,
+    @Query('buscar') buscar?: string,
+    @Query('desde') desde?: string,
+    @Query('hasta') hasta?: string,
+    @Query('cursor') cursor?: string,
+  ) {
+    return this.auditoriaService.consultarActividad({ tipo, buscar, desde, hasta, cursor });
+  }
+
   @Get()
   @Roles('ADMIN')
   obtenerEventos(

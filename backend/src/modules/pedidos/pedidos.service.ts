@@ -1146,7 +1146,11 @@ export class PedidosService {
     // Actualizar el estado del item
     const itemActualizado = await this.prisma.detallePedido.update({
       where: { id: itemId },
-      data: { estadoItem: nuevoEstado },
+      data: {
+        estadoItem: nuevoEstado,
+        ...(nuevoEstado === EstadoItemPedido.LISTO && !item.listoAt ? { listoAt: new Date() } : {}),
+        ...(nuevoEstado === EstadoItemPedido.PENDIENTE || nuevoEstado === EstadoItemPedido.PREPARANDO ? { listoAt: null } : {}),
+      },
     });
 
     // Difundir por WebSockets
@@ -1249,7 +1253,7 @@ export class PedidosService {
           pedidoId,
           estadoItem: { in: [EstadoItemPedido.PENDIENTE, EstadoItemPedido.PREPARANDO] },
         },
-        data: { estadoItem: EstadoItemPedido.LISTO },
+        data: { estadoItem: EstadoItemPedido.LISTO, listoAt: new Date() },
       });
     } else if (nuevoEstado === EstadoPedido.ENTREGADO) {
       await this.prisma.detallePedido.updateMany({

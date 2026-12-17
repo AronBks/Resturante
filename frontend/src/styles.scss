@@ -412,6 +412,20 @@ body {
 .icon-lg { width: 24px; height: 24px; stroke-width: 2; display: inline-block; vertical-align: middle; }
 
 /* Micro-interacción de envío */
+@media print {
+  body.imprimiendo-cierre * { visibility: hidden !important; }
+  body.imprimiendo-cierre #print-ticket-z,
+  body.imprimiendo-cierre #print-ticket-z * { visibility: visible !important; }
+  body.imprimiendo-cierre .modal-ticket-z.open {
+    position: absolute !important; top: 0 !important; left: 0 !important;
+    transform: none !important; display: block !important; max-height: none !important;
+    height: auto !important; overflow: visible !important; background: white !important;
+    border: 0 !important; box-shadow: none !important; width: 80mm !important;
+  }
+  body.imprimiendo-cierre .printable-ticket-wrapper { overflow: visible !important; max-height: none !important; padding: 0 !important; }
+  body.imprimiendo-cierre #print-ticket-z { width: 80mm !important; padding: 4mm !important; background: white !important; color: black !important; }
+}
+
 .btn-send:hover .icon-send,
 button:hover lucide-icon[name="send"],
 .btn-send:hover lucide-icon {

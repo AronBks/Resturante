@@ -8,6 +8,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ComprobanteComponent, DatosRecibo } from '../mesas/comprobante.component';
 import { Subscription } from 'rxjs';
 import { LucideAngularModule } from 'lucide-angular';
+import { ActivatedRoute } from '@angular/router';
 
 export interface EgresoCaja {
   id: string;
@@ -23,10 +24,16 @@ export interface CierreHistorico {
   apertura: string;
   cierre: string;
   montoApertura: number;
-  montoCierre: number;
+  montoCierre: number | null;
   totalVentas: number;
   totalEfectivo: number;
   totalQr: number;
+  totalTarjeta: number;
+  totalEgresos: number | null;
+  balanceEsperado: number | null;
+  diferencia: number | null;
+  auditoriaDisponible: boolean;
+  cerradoPor: string | null;
   transaccionesCount: number;
 }
 
@@ -41,22 +48,63 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
   private socketService = inject(SocketService);
   private authService = inject(AuthService);
+  private route = inject(ActivatedRoute);
+  readonly esReportes = this.route.snapshot.data['reportes'] === true;
 
   private readonly baseUrl = `${backendOrigin()}/api`;
   private subscriptions = new Subscription();
 
   // ── Pestañas de Vista ──
-  activeTab = signal<'caja' | 'historial' | 'cierres'>('caja');
+  activeTab = signal<'caja' | 'historial' | 'cierres' | 'auditoria' | 'reportes'>('caja');
   activeCaja = signal<any | null>(null);
   transacciones = signal<any[]>([]);
   historialCajas = signal<CierreHistorico[]>([]);
   loadingCaja = signal(false);
   loadingHistorial = signal(false);
+  errorHistorial = signal('');
   loadingCierres = signal(false);
+  errorCierres = signal('');
+  busquedaCierres = signal('');
+  filtroCierres = signal<'TODOS' | 'CUADRADO' | 'DIFERENCIA' | 'SIN_DETALLE'>('TODOS');
+  cierresFiltrados = computed(() => {
+    const busqueda = this.busquedaCierres().trim().toLocaleLowerCase('es');
+    return this.historialCajas().filter(c => {
+      const filtro = this.filtroCierres();
+      const sinDetalle = !c.auditoriaDisponible || c.diferencia === null;
+      if (filtro === 'CUADRADO' && (sinDetalle || c.diferencia !== 0)) return false;
+      if (filtro === 'DIFERENCIA' && (sinDetalle || c.diferencia === 0)) return false;
+      if (filtro === 'SIN_DETALLE' && !sinDetalle) return false;
+      return !busqueda || [c.id, c.cajero, c.cerradoPor || ''].some(v => v.toLocaleLowerCase('es').includes(busqueda));
+    });
+  });
+  eventosAuditoria = signal<any[]>([]);
+  loadingAuditoria = signal(false);
+  cargandoMasAuditoria = signal(false);
+  errorAuditoria = signal('');
+  filtroAuditoria = signal('TODOS');
+  buscarAuditoria = signal('');
+  auditoriaDesde = signal('');
+  auditoriaHasta = signal('');
+  siguienteAuditoria = signal<string | null>(null);
+  private filtrosAuditoriaAplicados = signal('');
+  filtrosAuditoriaPendientes = computed(() => this.filtrosAuditoriaAplicados() !== this.claveFiltrosAuditoria());
+  private claveFiltrosAuditoria(): string {
+    return JSON.stringify([this.filtroAuditoria(), this.buscarAuditoria().trim(), this.auditoriaDesde(), this.auditoriaHasta()]);
+  }
+  private fechaBolivia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  reporteDesde = signal(this.fechaBolivia);
+  reporteHasta = signal(this.fechaBolivia);
+  reporteVentas = signal<any | null>(null);
+  cargandoReporte = signal(false);
+  errorReporte = signal('');
+  reporteDesactualizado = computed(() => {
+    const reporte = this.reporteVentas();
+    return !!reporte && (reporte.desde !== this.reporteDesde() || reporte.hasta !== this.reporteHasta());
+  });
   errorMsg = signal('');
 
   // ── Apertura de Turno ──
-  montoAperturaInput = signal<number>(100);
+  montoAperturaInput = signal<number | null>(null);
   isAbriendoCaja = signal(false);
   aperturaError = signal('');
 
@@ -95,7 +143,6 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
 
   // ── Filtros (Historial Tab) ──
   filtroMetodo = signal<string>('TODOS');
-  filtroEstado = signal<string>('COMPLETADO');
   searchQuery = signal<string>('');
 
   // Comprobante Recibo Modal State
@@ -117,7 +164,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
 
   // Balance neto teórico de efectivo físico = Fondo Apertura + Ventas Efectivo - Egresos
   balanceTeorico = computed(() => {
-    return Math.max(0, this.montoApertura() + this.ventasEfectivo() - this.totalEgresos());
+    return Math.round((this.montoApertura() + this.ventasEfectivo() - this.totalEgresos()) * 100) / 100;
   });
 
   // Total acumulado por calculadora de billetes
@@ -148,23 +195,17 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   transaccionesFiltradas = computed(() => {
     let list = this.transacciones();
     const metodo = this.filtroMetodo();
-    const estado = this.filtroEstado();
     const q = this.searchQuery().toLowerCase().trim();
 
     if (metodo !== 'TODOS') {
       list = list.filter((t) => t.metodoPago === metodo);
     }
 
-    if (estado === 'COMPLETADO') {
-      list = list.filter((t) => t.estado !== 'ANULADO');
-    } else if (estado === 'ANULADO') {
-      list = list.filter((t) => t.estado === 'ANULADO');
-    }
-
     if (q) {
       list = list.filter((t) =>
         (t.nroRecibo && t.nroRecibo.toLowerCase().includes(q)) ||
         (t.mesero?.nombre && t.mesero.nombre.toLowerCase().includes(q)) ||
+        (t.cajero?.nombre && t.cajero.nombre.toLowerCase().includes(q)) ||
         (t.mesa?.numero && t.mesa.numero.toString().includes(q)) ||
         (t.total && t.total.toString().includes(q))
       );
@@ -174,7 +215,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   });
 
   volumenTotalFiltrado = computed(() => {
-    return this.transaccionesFiltradas().reduce((sum, t) => sum + (t.total || 0), 0);
+    return Math.round(this.transaccionesFiltradas().reduce((sum, t) => sum + (Number(t.total) || 0), 0) * 100) / 100;
   });
 
   totalTransaccionesCount = computed(() => {
@@ -182,9 +223,14 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   });
 
   ngOnInit() {
-    this.cargarDatosCaja();
-    this.cargarHistorial();
-    this.suscribirEventosRealTime();
+    if (this.esReportes) {
+      this.activeTab.set('reportes');
+      this.cargarReporte();
+    } else {
+      this.cargarDatosCaja();
+      this.cargarHistorial();
+      this.suscribirEventosRealTime();
+    }
   }
 
   ngOnDestroy() {
@@ -214,6 +260,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
     if (!silent && this.transacciones().length === 0) {
       this.loadingHistorial.set(true);
     }
+    this.errorHistorial.set('');
     this.http.get<any>(`${this.baseUrl}/caja/transacciones-hoy`).subscribe({
       next: (res) => {
         this.transacciones.set(res.data || []);
@@ -221,6 +268,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         console.error('Error al cargar transacciones:', err);
+        this.errorHistorial.set('No se pudieron cargar los cobros. Vuelve a intentarlo.');
         this.loadingHistorial.set(false);
       },
     });
@@ -228,6 +276,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
 
   cargarHistorialCajas() {
     this.loadingCierres.set(true);
+    this.errorCierres.set('');
     this.http.get<any>(`${this.baseUrl}/caja/historial-cajas`).subscribe({
       next: (res) => {
         this.historialCajas.set(res.data || []);
@@ -235,6 +284,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         console.error('Error al cargar historial de cierres:', err);
+        this.errorCierres.set('No se pudieron cargar los cierres. Inténtalo nuevamente.');
         this.loadingCierres.set(false);
       },
     });
@@ -243,8 +293,8 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   // ── Suscripción WebSockets ──
   private suscribirEventosRealTime() {
     const subTransaccion = this.socketService.onEvent<any>('transaccion:creada').subscribe({
-      next: (transaccion) => {
-        this.transacciones.update((list) => [transaccion, ...list]);
+      next: () => {
+        this.cargarHistorial(true);
         this.cargarDatosCaja(true);
       },
     });
@@ -266,7 +316,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   }
 
   // ── Navegación de Pestañas ──
-  cambiarPestana(tab: 'caja' | 'historial' | 'cierres') {
+  cambiarPestana(tab: 'caja' | 'historial' | 'cierres' | 'auditoria' | 'reportes') {
     this.activeTab.set(tab);
     if (tab === 'caja') {
       this.cargarDatosCaja(true);
@@ -274,7 +324,124 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
       this.cargarHistorial(true);
     } else if (tab === 'cierres') {
       this.cargarHistorialCajas();
+    } else if (tab === 'auditoria' && this.isAdmin()) {
+      this.cargarAuditoria();
+    } else if (tab === 'reportes' && this.isAdmin()) {
+      this.cargarReporte();
     }
+  }
+
+  cargarReporte() {
+    if (!this.reporteDesde() || !this.reporteHasta() || this.reporteDesde() > this.reporteHasta()) {
+      this.errorReporte.set('Selecciona un rango de fechas válido.');
+      return;
+    }
+    this.errorReporte.set('');
+    this.reporteVentas.set(null);
+    this.cargandoReporte.set(true);
+    this.http.get<any>(`${this.baseUrl}/caja/reporte-ventas`, { params: { desde: this.reporteDesde(), hasta: this.reporteHasta() } }).subscribe({
+      next: res => { this.reporteVentas.set(res.data); this.cargandoReporte.set(false); },
+      error: err => { this.errorReporte.set(err.error?.message || 'No se pudo cargar el reporte.'); this.cargandoReporte.set(false); },
+    });
+  }
+
+  seleccionarPeriodo(dias: number) {
+    const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const inicio = new Date(`${hoy}T12:00:00Z`);
+    inicio.setUTCDate(inicio.getUTCDate() - (dias - 1));
+    this.reporteDesde.set(inicio.toISOString().slice(0, 10));
+    this.reporteHasta.set(hoy);
+    this.cargarReporte();
+  }
+
+  etiquetaMetodo(metodo: string): string {
+    return ({ EFECTIVO: 'Efectivo', QR: 'Transferencia QR', TARJETA: 'Tarjeta', MIXTO: 'Mixto' } as Record<string, string>)[metodo] || metodo;
+  }
+
+  formatearDuracion(minutos: number): string {
+    const total = Math.max(0, Math.round(minutos));
+    const horas = Math.floor(total / 60);
+    const resto = total % 60;
+    return horas ? `${horas} h ${resto} min` : `${resto} min`;
+  }
+
+  descargarReporte() {
+    const reporte = this.reporteVentas();
+    if (!reporte || this.reporteDesactualizado()) return;
+    const celda = (valor: unknown) => {
+      let texto = String(valor ?? '');
+      if (/^[=+\-@\t\r]/.test(texto)) texto = `'${texto}`;
+      return `"${texto.replace(/"/g, '""')}"`;
+    };
+    const filas: unknown[][] = [
+      ['Reporte interno de cobros', `${reporte.desde} a ${reporte.hasta}`],
+      ['Zona horaria', 'America/La_Paz'], ['Total cobrado (Bs.)', reporte.total], ['Cobros', reporte.cantidad], [],
+      ['Método', 'Cobros', 'Total (Bs.)'],
+      ...reporte.metodos.map((m: any) => [m.metodo, m.cantidad, m.total]), [],
+      ['Promedio apertura a cobro (min)', reporte.tiempoPromedioHastaCobroMin ?? 'Sin datos'],
+      ['Pedidos con tiempo válido', reporte.tiemposValidos], [],
+      ['Tiempo desde registro hasta listo (min)', reporte.tiempoPromedioHastaListoMin ?? 'Sin datos'],
+      ['Ítems con tiempo de listo', reporte.itemsConTiempo], [],
+      ['Producto en cuentas cobradas', 'Cantidad'],
+      ...reporte.masPedidos.map((p: any) => [p.nombre, p.cantidad]),
+    ];
+    const contenido = '\uFEFF' + filas.map(fila => fila.map(celda).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([contenido], { type: 'text/csv;charset=utf-8' }));
+    const enlace = document.createElement('a');
+    enlace.href = url;
+    enlace.download = `cobros-${reporte.desde}-${reporte.hasta}.csv`;
+    enlace.click();
+    URL.revokeObjectURL(url);
+  }
+
+  cargarAuditoria(cargarMas = false) {
+    if (this.loadingAuditoria() || this.cargandoMasAuditoria()) return;
+    if (!!this.auditoriaDesde() !== !!this.auditoriaHasta() || (this.auditoriaDesde() && this.auditoriaDesde() > this.auditoriaHasta())) {
+      this.errorAuditoria.set('Selecciona ambas fechas y comprueba que el inicio no sea posterior al fin.');
+      return;
+    }
+    if (cargarMas && (!this.siguienteAuditoria() || this.filtrosAuditoriaPendientes())) return;
+    if (cargarMas) this.cargandoMasAuditoria.set(true);
+    else { this.loadingAuditoria.set(true); this.eventosAuditoria.set([]); this.siguienteAuditoria.set(null); }
+    this.errorAuditoria.set('');
+    const clave = this.claveFiltrosAuditoria();
+    const params: Record<string, string> = {};
+    if (this.filtroAuditoria() !== 'TODOS') params['tipo'] = this.filtroAuditoria();
+    if (this.buscarAuditoria().trim()) params['buscar'] = this.buscarAuditoria().trim();
+    if (this.auditoriaDesde()) { params['desde'] = this.auditoriaDesde(); params['hasta'] = this.auditoriaHasta(); }
+    if (cargarMas) params['cursor'] = this.siguienteAuditoria()!;
+    this.http.get<any>(`${this.baseUrl}/auditoria/consulta`, { params }).subscribe({
+      next: res => {
+        const nuevos = res.data?.eventos || [];
+        this.eventosAuditoria.update(actual => cargarMas ? [...actual, ...nuevos.filter((e: any) => !actual.some(a => a.id === e.id))] : nuevos);
+        this.siguienteAuditoria.set(res.data?.siguienteCursor || null);
+        this.filtrosAuditoriaAplicados.set(clave);
+        this.loadingAuditoria.set(false); this.cargandoMasAuditoria.set(false);
+      },
+      error: err => { this.errorAuditoria.set(err.error?.message || 'No se pudo cargar la actividad. Inténtalo nuevamente.'); this.loadingAuditoria.set(false); this.cargandoMasAuditoria.set(false); },
+    });
+  }
+
+  limpiarFiltrosAuditoria() {
+    this.filtroAuditoria.set('TODOS'); this.buscarAuditoria.set(''); this.auditoriaDesde.set(''); this.auditoriaHasta.set('');
+    this.cargarAuditoria();
+  }
+
+  nombreEvento(tipo: string): string {
+    return ({ APERTURA_CAJA: 'Apertura de caja', EGRESO_CAJA: 'Salida de efectivo', CIERRE_CAJA: 'Cierre de caja', COBRO_CAJA: 'Cobro registrado', CAMBIO_METODO_CON_QR: 'Cambio de pago con QR', LLAMADA_MESERO: 'Solicitud de atención', MESERO_ATENDIO: 'Mesa atendida', SOLICITUD_CUENTA: 'Cuenta solicitada', CUENTA_ENTREGADA: 'Cuenta entregada', COMANDA_REABIERTA: 'Comanda reabierta', CREACION_PEDIDO: 'Pedido registrado', ITEM_AGREGADO: 'Productos añadidos', STOCK_AGOTADO: 'Producto agotado', AJUSTE_STOCK: 'Disponibilidad actualizada', ASIGNACION_MESERO: 'Mesa asignada' } as Record<string, string>)[tipo] || (tipo || 'Evento').replaceAll('_', ' ');
+  }
+
+  categoriaEvento(tipo: string): string {
+    if (['APERTURA_CAJA', 'EGRESO_CAJA', 'CIERRE_CAJA', 'COBRO_CAJA', 'CAMBIO_METODO_CON_QR'].includes(tipo)) return 'caja';
+    if (['AJUSTE_STOCK', 'STOCK_AGOTADO'].includes(tipo)) return 'stock';
+    if (['LLAMADA_MESERO', 'MESERO_ATENDIO', 'SOLICITUD_CUENTA', 'CUENTA_ENTREGADA', 'ASIGNACION_MESERO'].includes(tipo)) return 'salon';
+    return 'pedido';
+  }
+
+  origenEvento(evento: any): string {
+    if (evento.usuarioNombre) return evento.usuarioNombre;
+    if (evento.canalOrigen === 'CLIENTE_DIGITAL') return 'Comensal';
+    return evento.meseroResponsableNombre || 'No registrado';
   }
 
   // ── Apertura de Turno ──
@@ -284,7 +451,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
 
   abrirTurno() {
     const monto = this.montoAperturaInput();
-    if (isNaN(monto) || monto < 0) {
+    if (monto === null || !Number.isFinite(monto) || monto < 0) {
       this.aperturaError.set('Ingresa un monto de apertura válido.');
       return;
     }
@@ -353,7 +520,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   // ── Arqueo & Cierre de Turno ──
   abrirCerrarCajaModal() {
     if (!this.activeCaja() || this.activeCaja().estado === 'CERRADA') return;
-    this.montoCierreFisico.set(this.balanceTeorico());
+    this.montoCierreFisico.set(null);
     this.cierreError.set('');
     this.cierreExitosoResult.set(null);
     this.modoConteo.set('directo');
@@ -369,7 +536,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   }
 
   onMontoCierreInput(value: string) {
-    this.montoCierreFisico.set(parseFloat(value) || 0);
+    this.montoCierreFisico.set(value.trim() === '' ? null : Number(value));
   }
 
   onBilleteInput(denom: keyof ReturnType<typeof this.conteoBilletes>, value: any) {
@@ -412,6 +579,10 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
 
   confirmarCerrarCaja() {
     if (!this.activeCaja()) return;
+    if (this.montoCierreFisico() === null || !Number.isFinite(this.montoCierreFisico()) || this.montoCierreFisico()! < 0) {
+      this.cierreError.set('Ingresa el efectivo contado, incluido cero si la gaveta está vacía.');
+      return;
+    }
     const cajaId = this.activeCaja().id;
     const monto = this.montoCierreFisico() ?? 0;
     const desglose = this.modoConteo() === 'calculadora' ? this.conteoBilletes() : undefined;
@@ -449,7 +620,8 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   }
 
   imprimirTicketZ() {
-    window.print();
+    document.body.classList.add('imprimiendo-cierre');
+    try { window.print(); } finally { document.body.classList.remove('imprimiendo-cierre'); }
   }
 
   // ── Visualización de Recibo / Comprobante ──
@@ -466,10 +638,6 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   // ── Filtros y Búsqueda ──
   onFiltroMetodoChange(val: string) {
     this.filtroMetodo.set(val);
-  }
-
-  onFiltroEstadoChange(val: string) {
-    this.filtroEstado.set(val);
   }
 
   onSearchInput(val: string) {

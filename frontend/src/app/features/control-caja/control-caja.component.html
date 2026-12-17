@@ -3,30 +3,34 @@
     <div class="breadcrumb">
       <span class="brand">Tukuypaj</span>
       <span class="sep">/</span>
-      <span class="current">Control de Caja</span>
-    </div>
-    <div class="system-status-pill">
-      <span class="pulse-dot"></span>
-      <span>Caja Central En Línea</span>
+      <span class="current">{{ esReportes ? 'Reportes y actividad' : 'Control de Caja' }}</span>
     </div>
   </div>
 
   <h1 class="page-title">
     @if (activeTab() === 'caja') {
-      Auditoría & Control de Caja
+      Control de caja
     } @else if (activeTab() === 'historial') {
-      Historial de Transacciones (Hoy)
+      Cobros recientes
+    } @else if (activeTab() === 'cierres') {
+      Cierres de turno
+    } @else if (activeTab() === 'auditoria') {
+      Actividad registrada
     } @else {
-      Historial de Cierres de Turno (Auditoría)
+      Reportes del negocio
     }
   </h1>
   <p class="page-subtitle">
     @if (activeTab() === 'caja') {
-      Control inmutable de fondos, arqueos de gaveta, salidas de caja chica y cobros en vivo.
+      Consulta el turno, registra salidas de efectivo y realiza el arqueo al cerrar.
     } @else if (activeTab() === 'historial') {
-      Registro correlativo de todas las ventas y cobranzas del día con comprobantes digitales.
+      Cobros de las últimas 24 horas y del turno abierto.
+    } @else if (activeTab() === 'cierres') {
+      Consulta los últimos cierres y sus diferencias de arqueo registradas.
+    } @else if (activeTab() === 'auditoria') {
+      Consulta los movimientos registrados y encuentra lo que necesitas revisar.
     } @else {
-      Bitácora de auditoría histórica de turnos cerrados, diferencias de arqueo y reportes de cierre Z.
+      Consulta cobros, productos y tiempos de atención para el período que elijas.
     }
   </p>
 </div>
@@ -37,7 +41,7 @@
   <!-- Selector de Pestañas (Tabs) -->
   <div class="tabs-nav no-print">
     <button 
-      class="tab-btn" 
+      *ngIf="!esReportes" class="tab-btn"
       [class.active]="activeTab() === 'caja'" 
       (click)="cambiarPestana('caja')"
     >
@@ -45,20 +49,26 @@
       <span>Caja Activa (Turno)</span>
     </button>
     <button 
-      class="tab-btn" 
+      *ngIf="!esReportes" class="tab-btn"
       [class.active]="activeTab() === 'historial'" 
       (click)="cambiarPestana('historial')"
     >
       <lucide-icon name="history" class="icon-sm"></lucide-icon>
-      <span>Historial de Ventas (Hoy)</span>
+      <span>Cobros recientes</span>
     </button>
     <button 
-      class="tab-btn" 
+      *ngIf="!esReportes" class="tab-btn"
       [class.active]="activeTab() === 'cierres'" 
       (click)="cambiarPestana('cierres')"
     >
       <lucide-icon name="file-text" class="icon-sm"></lucide-icon>
-      <span>Cierres Pasados (Auditoría)</span>
+      <span>Cierres de turno</span>
+    </button>
+    <button *ngIf="esReportes && isAdmin()" class="tab-btn" [class.active]="activeTab() === 'reportes'" (click)="cambiarPestana('reportes')">
+      <lucide-icon name="file-text" class="icon-sm"></lucide-icon><span>Resumen del negocio</span>
+    </button>
+    <button *ngIf="esReportes && isAdmin()" class="tab-btn" [class.active]="activeTab() === 'auditoria'" (click)="cambiarPestana('auditoria')">
+      <lucide-icon name="history" class="icon-sm"></lucide-icon><span>Actividad registrada</span>
     </button>
   </div>
 
@@ -78,7 +88,10 @@
     </div>
 
     <!-- ── CASO A: SIN CAJA ABIERTA (FORMULARIO DE APERTURA DE TURNO) ── -->
-    <div *ngIf="!loadingCaja() && !activeCaja()" class="apertura-caja-card glass-panel">
+    <div *ngIf="!loadingCaja() && errorMsg()" class="error-banner" role="alert">
+      {{ errorMsg() }} <button type="button" class="tab-btn" (click)="cargarDatosCaja()">Reintentar</button>
+    </div>
+    <div *ngIf="!loadingCaja() && !errorMsg() && !activeCaja()" class="apertura-caja-card glass-panel">
       <div class="apertura-header">
         <div class="apertura-icon-halo">
           <lucide-icon name="wallet" class="icon-lg text-gold"></lucide-icon>
@@ -108,7 +121,7 @@
             min="0" 
             step="10"
             [value]="montoAperturaInput()"
-            (input)="montoAperturaInput.set(+$any($event.target).value)"
+            (input)="montoAperturaInput.set($any($event.target).value === '' ? null : +$any($event.target).value)"
             placeholder="0.00"
             class="input-apertura"
           />
@@ -210,7 +223,7 @@
             </div>
             <div class="audit-status-pill">
               <span class="pulse-dot-green"></span>
-              <span>Cuadre en Tiempo Real</span>
+              <span>Saldo calculado</span>
             </div>
           </div>
 
@@ -270,7 +283,7 @@
             </span>
             <div class="btn-label-group">
               <span class="btn-main-text">Realizar Arqueo y Cerrar Caja</span>
-              <span class="btn-sub-text">Conteo de billetes y corte Z</span>
+              <span class="btn-sub-text">Conteo de efectivo y cierre de turno</span>
             </div>
           </button>
         </div>
@@ -316,105 +329,71 @@
       <div class="shimmer skeleton-table"></div>
     </div>
 
-    <!-- Barra de Filtros Inteligentes -->
-    <div *ngIf="!loadingHistorial()" class="filters-bar glass-panel no-print">
-      <div class="filters-left">
-        <span class="filters-icon-label">
-          <lucide-icon name="sliders-horizontal" class="icon-xs"></lucide-icon> FILTROS:
-        </span>
-        
-        <div class="filter-group">
-          <label>MÉTODO PAGO:</label>
-          <select [value]="filtroMetodo()" (change)="onFiltroMetodoChange($any($event.target).value)">
-            <option value="TODOS">Todos</option>
-            <option value="EFECTIVO">EFECTIVO</option>
-            <option value="QR">QR</option>
-          </select>
-        </div>
+    <div *ngIf="!loadingHistorial()" class="payments-toolbar glass-panel no-print">
+      <div class="payments-intro"><span class="payments-eyebrow">REGISTRO DE COBROS</span><strong>Encuentra un pago</strong><small>Últimas 24 horas y turno abierto · horario de Bolivia</small></div>
+      <label class="payments-search"><span>Buscar</span><div><lucide-icon name="search" class="icon-sm"></lucide-icon><input type="search" placeholder="Mesa, referencia o personal" [value]="searchQuery()" (input)="onSearchInput($any($event.target).value)" /></div></label>
+      <label class="payments-method"><span>Método de pago</span><select [value]="filtroMetodo()" (change)="onFiltroMetodoChange($any($event.target).value)"><option value="TODOS">Todos</option><option value="EFECTIVO">Efectivo</option><option value="QR">QR</option><option value="TARJETA">Tarjeta</option><option value="MIXTO">Mixto</option></select></label>
+      <button type="button" class="payments-refresh" (click)="cargarHistorial()" [disabled]="loadingHistorial()">Actualizar</button>
+    </div>
 
-        <div class="filter-group">
-          <label>ESTADO:</label>
-          <select [value]="filtroEstado()" (change)="onFiltroEstadoChange($any($event.target).value)">
-            <option value="COMPLETADO">Completado</option>
-            <option value="TODOS">Todos</option>
-            <option value="ANULADO">Anulado</option>
-          </select>
-        </div>
-      </div>
+    <div *ngIf="!loadingHistorial() && errorHistorial()" class="error-banner" role="alert">{{ errorHistorial() }} <button type="button" class="tab-btn" (click)="cargarHistorial()">Reintentar</button></div>
 
-      <div class="search-box">
-        <lucide-icon name="search" class="icon-sm search-icon"></lucide-icon>
-        <input 
-          type="text" 
-          placeholder="Buscar transacción..." 
-          [value]="searchQuery()" 
-          (input)="onSearchInput($any($event.target).value)" 
-        />
-      </div>
+    <div *ngIf="!loadingHistorial() && !errorHistorial()" class="payments-summary no-print">
+      <span><strong>{{ totalTransaccionesCount() }}</strong> {{ totalTransaccionesCount() === 1 ? 'cobro encontrado' : 'cobros encontrados' }}</span>
+      <span>Total de la selección <strong>Bs. {{ volumenTotalFiltrado() | number:'1.2-2' }}</strong></span>
     </div>
 
     <!-- Sin Transacciones -->
-    <div *ngIf="!loadingHistorial() && transaccionesFiltradas().length === 0" class="no-data-panel glass-panel">
+    <div *ngIf="!loadingHistorial() && !errorHistorial() && transaccionesFiltradas().length === 0" class="no-data-panel glass-panel">
       <div class="icon"><lucide-icon name="banknote" class="icon-lg icon-gold"></lucide-icon></div>
       <h3>Sin transacciones encontradas</h3>
       <p>No hay movimientos que coincidan con los filtros de búsqueda seleccionados.</p>
     </div>
 
     <!-- Tabla de Transacciones -->
-    <div *ngIf="!loadingHistorial() && transaccionesFiltradas().length > 0" class="table-wrapper glass-panel">
-      <table class="premium-table">
+    <div *ngIf="!loadingHistorial() && !errorHistorial() && transaccionesFiltradas().length > 0" class="table-wrapper glass-panel payments-table-wrap">
+      <table class="premium-table payments-table">
         <thead>
           <tr>
-            <th>NRO. TRANSACCIÓN</th>
-            <th>HORA</th>
+            <th>REFERENCIA</th>
+            <th>FECHA Y HORA</th>
             <th>MESA</th>
             <th>MESERO</th>
             <th>MÉTODO PAGO</th>
-            <th class="text-right">TOTAL NETO</th>
+            <th class="text-right">TOTAL COBRADO</th>
             <th class="text-center">ACCIONES</th>
           </tr>
         </thead>
         <tbody>
           <tr *ngFor="let t of transaccionesFiltradas()" class="table-row">
-            <td class="td-bold">{{ t.nroRecibo }}</td>
-            <td class="text-muted">{{ formatearFechaHora(t.fecha) }}</td>
-            <td>
+            <td class="td-bold reference-cell" data-label="Referencia" [title]="t.nroRecibo">{{ t.nroRecibo | slice:0:12 }}<span class="reference-ellipsis">…</span><small>Ver referencia completa en el comprobante</small></td>
+            <td class="payment-date" data-label="Fecha y hora"><strong>{{ t.fecha | date:'dd/MM/yyyy':'-0400' }}</strong><small>{{ t.fecha | date:'HH:mm':'-0400' }} · Bolivia</small></td>
+            <td data-label="Mesa">
               <span class="mesa-badge">Mesa {{ formatearMesa(t.mesa?.numero) }}</span>
             </td>
-            <td>{{ t.mesero?.nombre || 'Personal de Turno' }}</td>
-            <td>
+            <td data-label="Mesero">{{ t.mesero?.nombre || 'Sin información' }}</td>
+            <td data-label="Método">
               <span class="method-badge" [ngClass]="getMetodoBadgeClass(t.metodoPago)">
                 {{ getMetodoLabel(t.metodoPago) }}
               </span>
             </td>
-            <td class="text-right td-bold text-success">
+            <td class="text-right td-bold text-success" data-label="Total cobrado">
               Bs. {{ t.total | number:'1.2-2' }}
             </td>
-            <td class="text-center">
+            <td class="text-center payment-action" data-label="Detalle">
               <button 
                 class="action-btn" 
-                title="Visualizar Comprobante"
+                [attr.aria-label]="'Ver comprobante del cobro ' + t.nroRecibo"
                 (click)="verRecibo(t)"
               >
                 <lucide-icon name="eye" class="icon-sm"></lucide-icon>
-                <span>Ver Recibo</span>
+                <span>Ver comprobante</span>
               </button>
             </td>
           </tr>
         </tbody>
       </table>
 
-      <!-- Resumen Financiero al pie de la lista -->
-      <div class="table-footer">
-        <div class="footer-stat">
-          <span class="lbl">TOTAL TRANSACCIONES:</span>
-          <span class="val">{{ totalTransaccionesCount() }}</span>
-        </div>
-        <div class="footer-stat main-stat">
-          <span class="lbl">VOLUMEN TOTAL (VISTA):</span>
-          <span class="val-gold">Bs. {{ volumenTotalFiltrado() | number:'1.2-2' }}</span>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -422,80 +401,157 @@
        PESTAÑA 3: HISTORIAL DE CIERRES (AUDITORÍA)
        ═══════════════════════════════════════════ -->
   <div *ngIf="activeTab() === 'cierres'" class="tab-content">
+    <div class="closures-toolbar glass-panel no-print">
+      <div class="closures-intro"><span class="closures-eyebrow">HISTORIAL DE CAJA</span><strong>Consulta de cierres</strong><small>Últimos 20 turnos cerrados · horario de Bolivia</small></div>
+      <label><span>Buscar turno o responsable</span><input type="search" placeholder="Nombre o referencia" [ngModel]="busquedaCierres()" (ngModelChange)="busquedaCierres.set($event)"></label>
+      <label><span>Resultado del arqueo</span><select [ngModel]="filtroCierres()" (ngModelChange)="filtroCierres.set($event)"><option value="TODOS">Todos</option><option value="CUADRADO">Sin diferencia</option><option value="DIFERENCIA">Con diferencia</option><option value="SIN_DETALLE">Sin detalle</option></select></label>
+      <button type="button" class="closures-refresh" (click)="cargarHistorialCajas()" [disabled]="loadingCierres()">Actualizar</button>
+    </div>
     
     <div *ngIf="loadingCierres()" class="skeleton-container">
       <div class="shimmer skeleton-table"></div>
     </div>
 
-    <div *ngIf="!loadingCierres() && historialCajas().length === 0" class="no-data-panel glass-panel">
+    <div *ngIf="!loadingCierres() && errorCierres()" class="error-banner" role="alert">{{ errorCierres() }} <button type="button" class="tab-btn" (click)="cargarHistorialCajas()">Reintentar</button></div>
+
+    <div *ngIf="!loadingCierres() && !errorCierres()" class="closures-count">{{ cierresFiltrados().length }} {{ cierresFiltrados().length === 1 ? 'cierre encontrado' : 'cierres encontrados' }}</div>
+    <div *ngIf="!loadingCierres() && !errorCierres() && cierresFiltrados().length === 0" class="no-data-panel glass-panel">
       <div class="icon"><lucide-icon name="file-text" class="icon-lg icon-gold"></lucide-icon></div>
-      <h3>Sin cierres registrados</h3>
-      <p>Aún no se han ejecutado cierres de turno en el sistema.</p>
+      <h3>{{ historialCajas().length ? 'Sin resultados para estos filtros' : 'Aún no hay cierres registrados' }}</h3>
+      <p>{{ historialCajas().length ? 'Prueba con otro nombre o resultado de arqueo.' : 'Aquí aparecerán los turnos cuando se cierre una caja.' }}</p>
     </div>
 
-    <div *ngIf="!loadingCierres() && historialCajas().length > 0" class="table-wrapper glass-panel">
-      <table class="premium-table">
+    <div *ngIf="!loadingCierres() && !errorCierres() && cierresFiltrados().length > 0" class="table-wrapper glass-panel closures-table-wrap">
+      <table class="premium-table closures-table">
         <thead>
           <tr>
-            <th>CIERRE / FECHA</th>
-            <th>CAJERO</th>
-            <th class="text-right">TOTAL FACTURADO</th>
-            <th class="text-right">VENTAS EFECTIVO</th>
-            <th class="text-right">EFECTIVO DECLARADO</th>
-            <th class="text-center">ARQUEO (DIFERENCIA)</th>
+            <th>CIERRE</th>
+            <th>RESPONSABLE DEL TURNO</th>
+            <th class="text-right">TOTAL COBRADO</th>
+            <th class="text-right">EFECTIVO ESPERADO</th>
+            <th class="text-right">EFECTIVO CONTADO</th>
+            <th class="text-center">RESULTADO</th>
             <th class="text-center">ACCIONES</th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let c of historialCajas()" class="table-row">
-            <td>
-              <strong class="d-block">{{ c.cierre | date:'mediumDate' }}</strong>
-              <small class="text-muted">{{ c.cierre | date:'shortTime' }}</small>
+          <tr *ngFor="let c of cierresFiltrados()" class="table-row">
+            <td data-label="Cierre" class="closure-date">
+              <strong>{{ c.cierre | date:'dd/MM/yyyy':'-0400' }}</strong>
+              <small>{{ c.cierre | date:'HH:mm':'-0400' }} · Bolivia</small>
             </td>
-            <td>{{ c.cajero }}</td>
-            <td class="text-right td-bold text-gold">
+            <td data-label="Responsable">{{ c.cajero }}</td>
+            <td data-label="Total cobrado" class="text-right td-bold text-gold">
               Bs. {{ c.totalVentas | number:'1.2-2' }}
             </td>
-            <td class="text-right text-success">
-              Bs. {{ c.totalEfectivo | number:'1.2-2' }}
+            <td data-label="Efectivo esperado" class="text-right">
+              <ng-container *ngIf="c.balanceEsperado !== null; else sinDatoCierre">Bs. {{ c.balanceEsperado | number:'1.2-2' }}</ng-container>
             </td>
-            <td class="text-right td-bold text-white">
-              Bs. {{ c.montoCierre | number:'1.2-2' }}
+            <td data-label="Efectivo contado" class="text-right td-bold text-white">
+              <ng-container *ngIf="c.montoCierre !== null; else sinDatoCierre">Bs. {{ c.montoCierre | number:'1.2-2' }}</ng-container>
             </td>
-            <td class="text-center">
-              @let diff = c.montoCierre - (c.montoApertura + c.totalEfectivo);
-              @if (diff === 0) {
+            <td data-label="Resultado" class="text-center">
+              @let diff = c.diferencia;
+              @if (!c.auditoriaDisponible || diff === null) {
+                <span class="text-muted">Sin detalle de arqueo</span>
+              } @else if (diff === 0) {
                 <span class="badge-arqueo badge-cuadrada">
                   <lucide-icon name="check" [size]="12"></lucide-icon>
-                  <span>Cuadrada</span>
+                  <span>Sin diferencia</span>
                 </span>
               } @else if (diff > 0) {
                 <span class="badge-arqueo badge-sobrante">
-                  <span>+Bs. {{ diff | number:'1.2-2' }}</span>
+                  <span>Sobrante · Bs. {{ diff | number:'1.2-2' }}</span>
                 </span>
               } @else {
                 <span class="badge-arqueo badge-faltante">
-                  <span>-Bs. {{ (diff * -1) | number:'1.2-2' }}</span>
+                  <span>Faltante · Bs. {{ (diff * -1) | number:'1.2-2' }}</span>
                 </span>
               }
             </td>
-            <td class="text-center">
-              <button 
-                class="action-btn" 
-                title="Ver Reporte de Cierre Z"
-                (click)="abrirTicketZ(c)"
-              >
-                <lucide-icon name="printer" class="icon-sm"></lucide-icon>
-                <span>Reporte Z</span>
+            <td data-label="Detalle" class="text-center closure-action">
+              <button class="action-btn" (click)="abrirTicketZ(c)" [attr.aria-label]="'Ver cierre de ' + c.cajero">
+                <lucide-icon name="eye" class="icon-sm"></lucide-icon>
+                <span>Ver cierre</span>
               </button>
             </td>
           </tr>
         </tbody>
       </table>
+      <ng-template #sinDatoCierre><span class="closure-missing">Sin registro</span></ng-template>
     </div>
 
   </div>
 
+  <section *ngIf="activeTab() === 'reportes' && isAdmin()" class="tab-content reports-view">
+    <div class="report-filter glass-panel">
+      <div class="report-filter-heading"><div><span class="report-eyebrow">PERÍODO DE CONSULTA</span><h2>Elige las fechas</h2><p>Horario de Bolivia · hasta 93 días</p></div>
+        <div class="report-presets" aria-label="Períodos rápidos"><button type="button" (click)="seleccionarPeriodo(1)" [disabled]="cargandoReporte()">Hoy</button><button type="button" (click)="seleccionarPeriodo(7)" [disabled]="cargandoReporte()">7 días</button><button type="button" (click)="seleccionarPeriodo(30)" [disabled]="cargandoReporte()">30 días</button></div>
+      </div>
+      <div class="report-filter-controls">
+        <label><span>Desde</span><input type="date" [ngModel]="reporteDesde()" (ngModelChange)="reporteDesde.set($event)" [disabled]="cargandoReporte()"></label>
+        <label><span>Hasta</span><input type="date" [ngModel]="reporteHasta()" (ngModelChange)="reporteHasta.set($event)" [disabled]="cargandoReporte()"></label>
+        <button class="report-button report-button-primary" type="button" (click)="cargarReporte()" [disabled]="cargandoReporte()"><lucide-icon name="search" class="icon-sm"></lucide-icon>{{ cargandoReporte() ? 'Consultando…' : 'Consultar' }}</button>
+        <button class="report-button report-button-secondary" type="button" (click)="descargarReporte()" [disabled]="!reporteVentas() || cargandoReporte() || reporteDesactualizado()"><lucide-icon name="download" class="icon-sm"></lucide-icon>Descargar CSV</button>
+      </div>
+      <p class="report-filter-hint" *ngIf="reporteDesactualizado()">Las fechas cambiaron. Selecciona «Consultar» para actualizar los resultados.</p>
+    </div>
+    <div *ngIf="cargandoReporte()" class="report-state glass-panel" role="status"><span class="report-state-icon"><lucide-icon name="refresh-cw" class="icon-sm"></lucide-icon></span><div><strong>Preparando el reporte</strong><p>Estamos consultando los registros del período.</p></div></div>
+    <div *ngIf="errorReporte()" class="error-banner" role="alert">{{ errorReporte() }}</div>
+    <ng-container *ngIf="reporteVentas() as reporte">
+      <div class="report-period-line"><div><span class="report-eyebrow">RESUMEN DEL PERÍODO</span><p>{{ reporte.desde | date:'dd/MM/yyyy':'UTC' }} — {{ reporte.hasta | date:'dd/MM/yyyy':'UTC' }}</p></div><span class="report-period-count">{{ reporte.cantidad }} {{ reporte.cantidad === 1 ? 'cobro registrado' : 'cobros registrados' }}</span></div>
+      <div class="report-overview">
+        <article class="report-total glass-panel"><div class="report-card-top"><span>TOTAL COBRADO</span><span class="report-icon"><lucide-icon name="wallet" class="icon-sm"></lucide-icon></span></div><strong>Bs. {{ reporte.total | number:'1.2-2' }}</strong><p>Importe registrado en el período</p></article>
+        <article class="report-methods glass-panel"><div class="report-card-top"><div><span>FORMAS DE PAGO</span><p>Distribución de los cobros registrados</p></div></div>
+          <div class="report-method-list" *ngIf="reporte.metodos.length; else sinMetodos"><div class="report-method-row" *ngFor="let metodo of reporte.metodos"><span>{{ etiquetaMetodo(metodo.metodo) }} <small>· {{ metodo.cantidad }} {{ metodo.cantidad === 1 ? 'cobro' : 'cobros' }}</small></span><strong>Bs. {{ metodo.total | number:'1.2-2' }}</strong></div></div>
+          <ng-template #sinMetodos><div class="report-empty-inline"><lucide-icon name="receipt" class="icon-sm"></lucide-icon><span>Aún no hay cobros en este período.</span></div></ng-template>
+        </article>
+      </div>
+      <div class="report-insights">
+        <article class="report-panel glass-panel"><div class="report-heading"><div><span class="report-eyebrow">ATENCIÓN</span><h2>Duración de la cuenta</h2></div><span class="report-icon"><lucide-icon name="clock" class="icon-sm"></lucide-icon></span></div>
+          <ng-container *ngIf="reporte.tiempoPromedioHastaCobroMin !== null; else sinTiempos"><strong class="report-metric">{{ formatearDuracion(reporte.tiempoPromedioHastaCobroMin) }} <small>promedio</small></strong><p>Desde la apertura del pedido hasta su cobro · {{ reporte.tiemposValidos }} pedidos.</p></ng-container>
+          <ng-template #sinTiempos><div class="report-empty-metric"><strong>Sin datos</strong><p>No hay pedidos cobrados con tiempos disponibles.</p></div></ng-template>
+          <div class="report-note">Incluye preparación, consumo y espera; no es el tiempo de cocina. Las cuentas que permanecen abiertas mucho tiempo pueden elevar el promedio.</div>
+        </article>
+        <article class="report-panel glass-panel"><div class="report-heading"><div><span class="report-eyebrow">COCINA Y DESPACHO</span><h2>Tiempo hasta estar listo</h2></div><span class="report-icon"><lucide-icon name="clock" class="icon-sm"></lucide-icon></span></div>
+          <ng-container *ngIf="reporte.tiempoPromedioHastaListoMin !== null; else sinTiempoCocina"><strong class="report-metric">{{ formatearDuracion(reporte.tiempoPromedioHastaListoMin) }} <small>promedio</small></strong><p>Desde que se agregó el producto hasta marcarlo listo · {{ reporte.itemsConTiempo }} ítems.</p></ng-container>
+          <ng-template #sinTiempoCocina><div class="report-empty-metric"><strong>Sin datos</strong><p>No hay productos listos con tiempos registrados en este período.</p></div></ng-template>
+          <div class="report-note">Incluye la espera previa a cocina. Los registros anteriores a esta función no tienen tiempos disponibles.</div>
+        </article>
+        <article class="report-panel report-products glass-panel"><div class="report-heading"><div><span class="report-eyebrow">PRODUCTOS</span><h2>Más pedidos</h2></div><span class="report-caption">En cuentas cobradas</span></div>
+          <ol class="report-ranking" *ngIf="reporte.masPedidos.length; else sinProductos"><li *ngFor="let producto of reporte.masPedidos; let i = index"><span class="report-rank">{{ i + 1 }}</span><strong>{{ producto.nombre }}</strong><span>{{ producto.cantidad }} uds.</span></li></ol>
+          <ng-template #sinProductos><div class="report-empty-inline"><lucide-icon name="utensils-crossed" class="icon-sm"></lucide-icon><span>Aún no hay productos cobrados en este período.</span></div></ng-template>
+        </article>
+      </div>
+    </ng-container>
+  </section>
+
+  <section *ngIf="activeTab() === 'auditoria' && isAdmin()" class="tab-content audit-log">
+    <div class="activity-filter glass-panel">
+      <div class="activity-filter-heading"><div><span class="report-eyebrow">BITÁCORA DEL RESTAURANTE</span><h2>Encuentra una actividad</h2><p>Busca por descripción, personal o número de mesa. Horario de Bolivia.</p></div><span class="activity-filter-icon"><lucide-icon name="history" class="icon-sm"></lucide-icon></span></div>
+      <div class="activity-filter-grid">
+        <label class="activity-search"><span>Buscar</span><div><lucide-icon name="search" class="icon-sm"></lucide-icon><input type="search" placeholder="Ej. Mesa M01 o nombre" maxlength="120" [ngModel]="buscarAuditoria()" (ngModelChange)="buscarAuditoria.set($event)" (keyup.enter)="cargarAuditoria()" [disabled]="loadingAuditoria() || cargandoMasAuditoria()"></div></label>
+        <label><span>Tipo de actividad</span><select [ngModel]="filtroAuditoria()" (ngModelChange)="filtroAuditoria.set($event)" [disabled]="loadingAuditoria() || cargandoMasAuditoria()">
+          <option value="TODOS">Todas las actividades</option><option value="CREACION_PEDIDO">Pedido registrado</option><option value="ITEM_AGREGADO">Productos añadidos</option><option value="COMANDA_REABIERTA">Comanda reabierta</option><option value="LLAMADA_MESERO">Solicitud de atención</option><option value="MESERO_ATENDIO">Mesa atendida</option><option value="SOLICITUD_CUENTA">Cuenta solicitada</option><option value="CUENTA_ENTREGADA">Cuenta entregada</option><option value="ASIGNACION_MESERO">Mesa asignada</option><option value="APERTURA_CAJA">Apertura de caja</option><option value="EGRESO_CAJA">Salida de efectivo</option><option value="CIERRE_CAJA">Cierre de caja</option><option value="COBRO_CAJA">Cobro registrado</option><option value="CAMBIO_METODO_CON_QR">Cambio de pago con QR</option><option value="AJUSTE_STOCK">Disponibilidad actualizada</option><option value="STOCK_AGOTADO">Producto agotado</option>
+        </select></label>
+        <label><span>Desde <small>(opcional)</small></span><input type="date" [ngModel]="auditoriaDesde()" (ngModelChange)="auditoriaDesde.set($event)" [disabled]="loadingAuditoria() || cargandoMasAuditoria()"></label>
+        <label><span>Hasta <small>(opcional)</small></span><input type="date" [ngModel]="auditoriaHasta()" (ngModelChange)="auditoriaHasta.set($event)" [disabled]="loadingAuditoria() || cargandoMasAuditoria()"></label>
+      </div>
+      <div class="activity-filter-bottom"><p>Sin fechas se consulta todo el historial. Si eliges un período, selecciona ambas fechas (máximo 93 días).</p><div class="activity-actions"><button class="report-button report-button-secondary" type="button" (click)="limpiarFiltrosAuditoria()" [disabled]="loadingAuditoria() || cargandoMasAuditoria()">Limpiar</button><button class="report-button report-button-primary" type="button" (click)="cargarAuditoria()" [disabled]="loadingAuditoria() || cargandoMasAuditoria()"><lucide-icon name="search" class="icon-sm"></lucide-icon>Buscar actividad</button></div></div>
+    </div>
+    <div *ngIf="loadingAuditoria()" class="activity-state glass-panel" role="status"><span class="activity-icon"><lucide-icon name="history" class="icon-sm"></lucide-icon></span><div><strong>Consultando actividad</strong><p>Estamos buscando los registros.</p></div></div>
+    <div *ngIf="errorAuditoria()" class="error-banner" role="alert">{{ errorAuditoria() }}</div>
+    <div *ngIf="!loadingAuditoria() && filtrosAuditoriaPendientes() && eventosAuditoria().length" class="activity-pending">Los filtros cambiaron. Selecciona «Buscar actividad» para actualizar los resultados.</div>
+    <div *ngIf="!loadingAuditoria() && eventosAuditoria().length" class="activity-results-heading"><div><span class="report-eyebrow">MOVIMIENTOS REGISTRADOS</span><h2>Actividad registrada</h2></div><span>{{ eventosAuditoria().length }} {{ eventosAuditoria().length === 1 ? 'evento mostrado' : 'eventos mostrados' }}<ng-container *ngIf="siguienteAuditoria()"> · Hay más resultados</ng-container></span></div>
+    <div *ngIf="!loadingAuditoria() && !errorAuditoria() && !eventosAuditoria().length" class="activity-state glass-panel"><span class="activity-icon"><lucide-icon name="search" class="icon-sm"></lucide-icon></span><div><strong>Sin actividad para mostrar</strong><p>Prueba con otro tipo de actividad, búsqueda o período.</p></div></div>
+    <div class="activity-list" *ngIf="!loadingAuditoria() && eventosAuditoria().length">
+      <article class="activity-entry glass-panel" *ngFor="let evento of eventosAuditoria()" [attr.data-category]="categoriaEvento(evento.tipoEvento)">
+        <span class="activity-entry-icon" aria-hidden="true"><lucide-icon [name]="categoriaEvento(evento.tipoEvento) === 'caja' ? 'wallet' : categoriaEvento(evento.tipoEvento) === 'stock' ? 'utensils-crossed' : categoriaEvento(evento.tipoEvento) === 'salon' ? 'user' : 'file-text'" class="icon-sm"></lucide-icon></span>
+        <div class="activity-content"><div class="activity-entry-head"><span class="activity-type">{{ nombreEvento(evento.tipoEvento) }}</span><time>{{ evento.createdAt | date:'dd/MM/yyyy':'-0400' }} <span>·</span> {{ evento.createdAt | date:'HH:mm':'-0400' }}</time></div><p>{{ evento.descripcion }}</p><div class="activity-meta"><span><lucide-icon name="user" class="icon-xs"></lucide-icon>{{ origenEvento(evento) }}</span><span *ngIf="evento.mesaNumero"><lucide-icon name="grid" class="icon-xs"></lucide-icon>Mesa {{ evento.mesaNumero }}</span></div></div>
+      </article>
+    </div>
+    <div *ngIf="!loadingAuditoria() && siguienteAuditoria()" class="activity-more"><button type="button" class="report-button report-button-secondary" (click)="cargarAuditoria(true)" [disabled]="cargandoMasAuditoria() || filtrosAuditoriaPendientes()">{{ cargandoMasAuditoria() ? 'Cargando…' : 'Cargar más actividad' }}</button><span *ngIf="filtrosAuditoriaPendientes()">Aplica los filtros para continuar.</span></div>
+  </section>
 </div>
 
 <!-- ═══════════════════════════════════════════
@@ -625,7 +681,8 @@
         <input 
           id="montoFisico"
           type="number" 
-          step="0.50" 
+          min="0"
+          step="0.01"
           placeholder="Ingrese el monto total contado"
           [value]="montoCierreFisico()"
           (input)="onMontoCierreInput($any($event.target).value)"
@@ -732,7 +789,7 @@
       </div>
 
       <!-- Resultados de discrepancia (Auditoría en Tiempo Real) -->
-      <div class="discrepancy-alert" [ngClass]="{
+      <div *ngIf="montoCierreFisico() !== null" class="discrepancy-alert" [ngClass]="{
         'sobrante': diferenciaArqueo() > 0,
         'faltante': diferenciaArqueo() < 0,
         'cuadrado': diferenciaArqueo() === 0
@@ -750,7 +807,7 @@
           <lucide-icon name="alert-circle" class="icon-sm icon-danger"></lucide-icon>
           <span>Faltante en Gaveta: -Bs. {{ diferenciaAbsoluta() | number:'1.2-2' }}</span>
         </h3>
-        <p class="alert-desc">El cierre se registrará de forma inmutable en el historial de auditoría de la peña.</p>
+        <p class="alert-desc">El cierre y su diferencia quedarán registrados para su consulta.</p>
       </div>
 
       <div class="error-banner" *ngIf="cierreError()">
@@ -775,7 +832,7 @@
 
     <div class="modal-body success-summary">
       <div class="success-icon"><lucide-icon name="check" class="icon-lg icon-success"></lucide-icon></div>
-      <p class="success-desc">El arqueo ha sido registrado exitosamente. Puedes imprimir tu comprobante oficial de cierre Z para archivar con los tickets físicos:</p>
+      <p class="success-desc">El arqueo fue registrado. Puedes imprimir el comprobante interno para tu archivo:</p>
 
       <div class="audit-details-table">
         <div class="row">
@@ -784,7 +841,7 @@
         </div>
         <div class="row">
           <span>Hora de Cierre:</span>
-          <span class="val">{{ cierreExitosoResult().cierre | date:'medium' }}</span>
+          <span class="val">{{ cierreExitosoResult().cierre | date:'dd/MM/yyyy HH:mm':'-0400' }} · Bolivia</span>
         </div>
         <div class="row-divider"></div>
         <div class="row">
@@ -824,7 +881,7 @@
     <div class="modal-footer">
       <button class="btn-primary" (click)="abrirTicketZ(cierreExitosoResult())">
         <lucide-icon name="printer" class="icon-sm"></lucide-icon>
-        <span>Imprimir Reporte de Cierre (Ticket Z)</span>
+        <span>Ver detalle del cierre</span>
       </button>
       <button class="btn-secondary" (click)="cerrarCajaModal()">Cerrar</button>
     </div>
@@ -832,15 +889,13 @@
 
 </div>
 
-<!-- ═══════════════════════════════════════════
-     MODAL 3: REPORTE DE CIERRE Z IMPRIMIBLE (80MM TÉRMICO)
-     ═══════════════════════════════════════════ -->
+<!-- Detalle e impresión del cierre de turno -->
 <div class="modal-overlay" *ngIf="ticketZModalOpen()" (click)="cerrarTicketZ()"></div>
 
-<div class="modal-card modal-ticket-z glass-panel" [class.open]="ticketZModalOpen()">
+<div class="modal-card modal-ticket-z glass-panel" [class.open]="ticketZModalOpen()" [attr.aria-hidden]="!ticketZModalOpen()" role="dialog" aria-modal="true" aria-label="Detalle del cierre de turno" (keydown.escape)="cerrarTicketZ()">
   <div class="modal-header no-print">
-    <h2><lucide-icon name="printer" class="icon-sm"></lucide-icon> Reporte Oficial de Cierre (Ticket Z)</h2>
-    <button class="close-x-btn" (click)="cerrarTicketZ()"><lucide-icon name="x" class="icon-md"></lucide-icon></button>
+    <h2><lucide-icon name="file-text" class="icon-sm"></lucide-icon> Detalle del cierre</h2>
+    <button class="close-x-btn" (click)="cerrarTicketZ()" aria-label="Cerrar detalle"><lucide-icon name="x" class="icon-md"></lucide-icon></button>
   </div>
 
   <div class="modal-body printable-ticket-wrapper" *ngIf="datosTicketZ()">
@@ -852,14 +907,16 @@
         <p>Cochabamba - Bolivia</p>
         <div class="receipt-divider-dashed"></div>
         <h4>REPORTE DE ARQUEO Y CIERRE DE CAJA</h4>
-        <span class="badge-z">CORTE Z</span>
+        <span class="badge-z">CONTROL INTERNO</span>
       </div>
 
       <div class="receipt-meta">
-        <div class="meta-line"><span>Caja ID:</span> <span>{{ (datosTicketZ().cajaId || datosTicketZ().id || '').substring(0, 8) }}</span></div>
-        <div class="meta-line"><span>Cajero:</span> <strong>{{ datosTicketZ().cajero }}</strong></div>
-        <div class="meta-line"><span>Apertura:</span> <span>{{ datosTicketZ().apertura | date:'short' }}</span></div>
-        <div class="meta-line"><span>Cierre:</span> <span>{{ datosTicketZ().cierre | date:'short' }}</span></div>
+        <div class="meta-line receipt-reference"><span>Referencia:</span> <span>{{ datosTicketZ().cajaId || datosTicketZ().id }}</span></div>
+        <div class="meta-line"><span>Responsable del turno:</span> <strong>{{ datosTicketZ().cajero }}</strong></div>
+        <div class="meta-line"><span>Apertura:</span> <span>{{ datosTicketZ().apertura | date:'dd/MM/yyyy HH:mm':'-0400' }}</span></div>
+        <div class="meta-line"><span>Cierre:</span> <span>{{ datosTicketZ().cierre | date:'dd/MM/yyyy HH:mm':'-0400' }}</span></div>
+        <div class="meta-line"><span>Horario:</span> <span>Bolivia</span></div>
+        <div class="meta-line"><span>Cobros registrados:</span> <span>{{ datosTicketZ().transaccionesCount }}</span></div>
       </div>
 
       <div class="receipt-divider-dashed"></div>
@@ -867,21 +924,21 @@
       <div class="receipt-items-block">
         <div class="receipt-line"><span>(+) FONDO INICIAL:</span> <span>Bs. {{ datosTicketZ().montoApertura | number:'1.2-2' }}</span></div>
         <div class="receipt-line"><span>(+) VENTAS EFECTIVO:</span> <span>Bs. {{ datosTicketZ().totalEfectivo | number:'1.2-2' }}</span></div>
-        <div class="receipt-line" *ngIf="datosTicketZ().totalEgresos > 0">
-          <span>(-) GASTOS CAJA CHICA:</span> <span>-Bs. {{ datosTicketZ().totalEgresos | number:'1.2-2' }}</span>
+        <div class="receipt-line">
+          <span>(-) SALIDAS DE EFECTIVO:</span><span *ngIf="datosTicketZ().auditoriaDisponible; else datoNoRegistrado">Bs. {{ datosTicketZ().totalEgresos | number:'1.2-2' }}</span>
         </div>
         <div class="receipt-divider-double"></div>
         <div class="receipt-line total-strong">
-          <span>(=) TOTAL ESPERADO:</span> <strong>Bs. {{ (datosTicketZ().balanceEsperado || (datosTicketZ().montoApertura + datosTicketZ().totalEfectivo)) | number:'1.2-2' }}</strong>
+          <span>(=) EFECTIVO ESPERADO:</span> <strong *ngIf="datosTicketZ().auditoriaDisponible; else datoNoRegistrado">Bs. {{ datosTicketZ().balanceEsperado | number:'1.2-2' }}</strong>
         </div>
         <div class="receipt-line total-strong">
-          <span>(~) TOTAL DECLARADO:</span> <strong>Bs. {{ datosTicketZ().montoCierre | number:'1.2-2' }}</strong>
+          <span>EFECTIVO CONTADO:</span> <strong *ngIf="datosTicketZ().montoCierre !== null && datosTicketZ().montoCierre !== undefined; else datoNoRegistrado">Bs. {{ datosTicketZ().montoCierre | number:'1.2-2' }}</strong>
         </div>
         <div class="receipt-divider-dashed"></div>
         <div class="receipt-line diff-line">
           <span>RESULTADO ARQUEO:</span>
-          @let diff = datosTicketZ().diferencia !== undefined ? datosTicketZ().diferencia : (datosTicketZ().montoCierre - (datosTicketZ().montoApertura + datosTicketZ().totalEfectivo));
-          <strong>
+          @let diff = datosTicketZ().diferencia;
+          <strong *ngIf="datosTicketZ().auditoriaDisponible && diff !== null && diff !== undefined; else datoNoRegistrado">
             {{ diff === 0 ? 'CUADRADA (Bs. 0.00)' : (diff > 0 ? 'SOBRANTE (+Bs. ' + (diff | number:'1.2-2') + ')' : 'FALTANTE (-Bs. ' + (diff * -1 | number:'1.2-2') + ')') }}
           </strong>
         </div>
@@ -891,23 +948,15 @@
 
       <div class="receipt-other-payments">
         <div class="receipt-line"><span>VENTAS POR QR:</span> <span>Bs. {{ datosTicketZ().totalQr | number:'1.2-2' }}</span></div>
-        <div class="receipt-line"><span>TOTAL FACTURADO:</span> <strong>Bs. {{ datosTicketZ().totalVentas | number:'1.2-2' }}</strong></div>
+        <div class="receipt-line" *ngIf="datosTicketZ().totalTarjeta > 0"><span>OTROS COBROS CON TARJETA:</span> <span>Bs. {{ datosTicketZ().totalTarjeta | number:'1.2-2' }}</span></div>
+        <div class="receipt-line"><span>TOTAL COBRADO:</span> <strong>Bs. {{ datosTicketZ().totalVentas | number:'1.2-2' }}</strong></div>
       </div>
-
-      <div class="receipt-signatures">
-        <div class="sig-box">
-          <div class="sig-line"></div>
-          <span>Firma Cajero</span>
-        </div>
-        <div class="sig-box">
-          <div class="sig-line"></div>
-          <span>Firma Administrador</span>
-        </div>
-      </div>
+      <p class="receipt-incomplete" *ngIf="!datosTicketZ().auditoriaDisponible">Este cierre no tiene guardado el detalle completo del arqueo. No se puede verificar el efectivo esperado ni la diferencia.</p>
+      <ng-template #datoNoRegistrado><span>Sin registro</span></ng-template>
 
       <div class="receipt-footer">
-        <p>Documento oficial de control interno</p>
-        <p>{{ datosTicketZ().cierre | date:'medium' }}</p>
+        <p>Comprobante de control interno · sin validez fiscal</p>
+        <p>{{ datosTicketZ().cierre | date:'dd/MM/yyyy HH:mm':'-0400' }} · Bolivia</p>
       </div>
     </div>
   </div>
@@ -915,7 +964,7 @@
   <div class="modal-footer no-print">
     <button class="btn-primary" (click)="imprimirTicketZ()">
       <lucide-icon name="printer" class="icon-sm"></lucide-icon>
-      <span>Imprimir Comprobante</span>
+      <span>Imprimir cierre</span>
     </button>
     <button class="btn-secondary" (click)="cerrarTicketZ()">Cerrar</button>
   </div>

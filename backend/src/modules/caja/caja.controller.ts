@@ -6,6 +6,7 @@ import {
   Param,
   UseGuards,
   Logger,
+  Query,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { CajaService } from './caja.service';
@@ -20,6 +21,12 @@ export class CajaController {
   private readonly logger = new Logger(CajaController.name);
 
   constructor(private readonly cajaService: CajaService) {}
+
+  @Get('reporte-ventas')
+  @Roles('ADMIN')
+  async reporteVentas(@Query('desde') desde: string, @Query('hasta') hasta: string) {
+    return this.cajaService.reporteVentas(desde, hasta);
+  }
 
   /**
    * Registra el pago de un pedido y libera la mesa.
@@ -66,7 +73,7 @@ export class CajaController {
     @Body('montoApertura') montoApertura: number,
   ) {
     this.logger.log(`🟢 Apertura de caja solicitada con Bs. ${montoApertura}`);
-    return this.cajaService.abrirCaja(usuarioId, Number(montoApertura || 0));
+    return this.cajaService.abrirCaja(usuarioId, montoApertura);
   }
 
   /**
@@ -107,11 +114,12 @@ export class CajaController {
   @Roles('ADMIN', 'CAJERO')
   async cerrarCaja(
     @Param('id') cajaId: string,
+    @CurrentUser('id') usuarioId: string,
     @Body('montoCierre') montoCierre: number,
     @Body('desgloseBilletes') desgloseBilletes?: any,
   ) {
     this.logger.log(`🔒 Cerrando caja ${cajaId} con arqueo físico de Bs. ${montoCierre}`);
-    return this.cajaService.cerrarCaja(cajaId, Number(montoCierre), desgloseBilletes);
+    return this.cajaService.cerrarCaja(cajaId, Number(montoCierre), desgloseBilletes, usuarioId);
   }
 }
 

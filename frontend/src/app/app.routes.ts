@@ -42,6 +42,12 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'reportes',
+        canActivate: [roleGuard([RolUsuario.ADMIN])],
+        data: { reportes: true },
+        loadComponent: () => import('./features/control-caja/control-caja.component').then((m) => m.ControlCajaComponent),
+      },
+      {
         path: 'cocina',
         canActivate: [roleGuard([RolUsuario.ADMIN, RolUsuario.MESERO, RolUsuario.CAJERO, RolUsuario.CHEF])],
         loadComponent: () =>

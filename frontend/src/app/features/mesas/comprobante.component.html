@@ -1,13 +1,14 @@
 <!-- Overlay de previsualización con efecto backdrop -->
 <div class="comprobante-overlay" *ngIf="isOpen" (click)="cerrar()"></div>
 
-<div class="comprobante-wrapper" [class.open]="isOpen">
+<div class="comprobante-wrapper" [class.open]="isOpen" [attr.aria-hidden]="!isOpen" role="dialog" aria-modal="true" aria-label="Detalle del comprobante de consumo" (keydown.escape)="cerrar()">
 
   <!-- Toolbar de acciones (no se imprime) -->
+  <div class="comprobante-heading no-print"><div><span>COBRO REGISTRADO</span><h2>Comprobante de consumo</h2><p>Consulta o imprime el detalle del pago.</p></div></div>
   <div class="comprobante-toolbar no-print">
     <button class="btn-action-print" (click)="imprimirRecibo()">
       <lucide-icon name="printer" class="icon-sm"></lucide-icon>
-      <span>Imprimir Recibo</span>
+      <span>Imprimir comprobante</span>
     </button>
     <button class="btn-action-close" (click)="cerrar()">
       <lucide-icon name="x" class="icon-sm"></lucide-icon>
@@ -24,12 +25,7 @@
     <div class="ticket-header">
       <span class="header-subtitle">PEÑA RESTAURANT</span>
       <h1 class="header-title">TUKUYPAJ</h1>
-      <div class="header-details">
-        <p>NIT: 12345678016 (Ficticio)</p>
-        <p>Av. d'Orbigny esq. Jordán</p>
-        <p>Cochabamba, Bolivia</p>
-        <p>Tel: (4) 452-XXXX</p>
-      </div>
+      <div class="header-details"><p>Comprobante interno de consumo</p><p>Sin validez fiscal</p></div>
     </div>
 
     <div class="ticket-dotted-line"></div>
@@ -37,8 +33,8 @@
     <!-- Datos del Recibo -->
     <div class="ticket-info">
       <div class="info-row">
-        <span class="info-lbl">Recibo Nro:</span>
-        <span class="info-val font-bold">{{ datos.nroRecibo }}</span>
+        <span class="info-lbl">Referencia:</span>
+        <span class="info-val font-bold ticket-reference">{{ datos.nroRecibo }}</span>
       </div>
       <div class="info-row">
         <span class="info-lbl">Fecha:</span>
@@ -61,12 +57,12 @@
         <span class="info-val font-bold">Asistente Tukuy IA</span>
       </div>
       <div class="info-row">
-        <span class="info-lbl">Cajero:</span>
+        <span class="info-lbl">{{ datos.cajeroEsResponsableTurno ? 'Responsable del turno:' : 'Registrado por:' }}</span>
         <span class="info-val">{{ datos.cajero.nombre }}</span>
       </div>
-      <div class="info-row">
-        <span class="info-lbl">Cliente:</span>
-        <span class="info-val">{{ datos.razonSocial || 'Sin Nombre (S.N.)' }}</span>
+      <div class="info-row" *ngIf="datos.razonSocial">
+        <span class="info-lbl">Nombre / razón social:</span>
+        <span class="info-val">{{ datos.razonSocial }}</span>
       </div>
       <div class="info-row" *ngIf="datos.nit">
         <span class="info-lbl">NIT/CI:</span>
@@ -121,25 +117,17 @@
         <span class="payment-lbl">Método:</span>
         <span class="payment-val font-bold">{{ metodoPagoLabel }}</span>
       </div>
-      <div class="payment-row" *ngIf="datos.metodoPago === 'EFECTIVO' || datos.montoRecibido > 0">
+      <div class="payment-row" *ngIf="datos.metodoPago === 'EFECTIVO'">
         <span class="payment-lbl">Recibido:</span>
         <span class="payment-val">Bs. {{ (datos.montoRecibido || 0) | number:'1.2-2' }}</span>
       </div>
-      <div class="payment-row" *ngIf="datos.cambio > 0">
+      <div class="payment-row" *ngIf="datos.metodoPago === 'EFECTIVO'">
         <span class="payment-lbl">Cambio:</span>
         <span class="payment-val">Bs. {{ (datos.cambio || 0) | number:'1.2-2' }}</span>
       </div>
     </div>
 
     <div class="ticket-dotted-line"></div>
-
-    <!-- QR de Control Fiscal -->
-    <div class="ticket-qr-section">
-      <div class="qr-box">
-        <img [src]="qrControlUrl" alt="QR Control Fiscal" />
-      </div>
-      <p class="qr-hash">Control: <span>{{ hashControl }}</span></p>
-    </div>
 
     <!-- Mensaje de Fidelización y Pie -->
     <div class="ticket-footer">

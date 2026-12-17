@@ -204,6 +204,7 @@ model DetallePedido {
   notas          String?         @db.VarChar(255)
   estadoItem     EstadoItemPedido @default(PENDIENTE) @map("estado_item")
   createdAt      DateTime        @default(now()) @map("created_at")
+  listoAt        DateTime?       @map("listo_at")
 
   // FKs
   pedidoId String @map("pedido_id") @db.Uuid
@@ -217,6 +218,7 @@ model DetallePedido {
 
   @@index([pedidoId])
   @@index([estadoItem])
+  @@index([listoAt])
   @@index([varianteId])
   @@map("detalles_pedido")
 }

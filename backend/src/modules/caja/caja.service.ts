@@ -48,6 +48,7 @@ export class CajaService {
     const result = await this.prisma.$transaction(async (tx) => {
       // Evita registrar dos cobros simultáneos para el mismo pedido.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${pedidoId}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'caja-operaciones'}))`;
       // ── 1. Buscar y validar pedido ──
       const pedido = await tx.pedido.findUnique({
         where: { id: pedidoId },
@@ -99,22 +100,14 @@ export class CajaService {
         );
       }
 
-      // ── 2. Obtener o auto-crear caja del turno ──
-      let caja = await tx.caja.findFirst({
-        where: { usuarioId: cajeroId, estado: EstadoCaja.ABIERTA },
+      // Los cobros se registran en el turno abierto, también si los procesa un administrador.
+      const caja = await tx.caja.findFirst({
+        where: { estado: EstadoCaja.ABIERTA },
+        orderBy: { apertura: 'desc' },
       });
 
       if (!caja) {
-        this.logger.warn(
-          `Cajero ${cajeroId} sin caja abierta — creando turno automático con Bs. 0`,
-        );
-        caja = await tx.caja.create({
-          data: {
-            usuarioId: cajeroId,
-            montoApertura: new Prisma.Decimal(0),
-            estado: EstadoCaja.ABIERTA,
-          },
-        });
+        throw new BadRequestException('Abre un turno de caja antes de registrar el cobro.');
       }
 
       // ── 3. Calcular montos ──
@@ -170,17 +163,7 @@ export class CajaService {
       });
 
       // ── 8. Generar número de recibo ──
-      const hoy = new Date();
-      const fechaStr = hoy.toISOString().slice(0, 10).replace(/-/g, '');
-      const inicioDelDia = new Date(
-        hoy.getFullYear(),
-        hoy.getMonth(),
-        hoy.getDate(),
-      );
-      const totalHoy = await tx.transaccion.count({
-        where: { createdAt: { gte: inicioDelDia } },
-      });
-      const nroRecibo = `TKY-${fechaStr}-${String(totalHoy).padStart(3, '0')}`;
+      const nroRecibo = `TKY-${transaccion.id.toUpperCase()}`;
 
       // ── 9. Obtener nombre del cajero ──
       const cajero = await tx.usuario.findUnique({
@@ -196,8 +179,8 @@ export class CajaService {
         mesero: { nombre: pedido.mesero.nombre },
         cajero: { nombre: cajero?.nombre || 'Operador' },
         canalOrigen: (pedido as any).canalOrigen || 'MESERO_POS',
-        items: pedido.detalles.map((d) => ({
-          nombre: d.plato.nombre,
+        items: pedido.detalles.filter(d => d.estadoItem !== 'CANCELADO').map((d) => ({
+          nombre: d.varianteNombreSnapshot ? `${d.plato.nombre} (${d.varianteNombreSnapshot})` : d.plato.nombre,
           cantidad: d.cantidad,
           precioUnitario: Number(d.precioUnitario),
           subtotal: Number(d.precioUnitario) * d.cantidad,
@@ -275,6 +258,54 @@ export class CajaService {
    * Obtiene el listado inmutable de transacciones del día de hoy.
    * Filtra las transacciones creadas en las últimas 24 horas o asociadas a la caja activa.
    */
+  async reporteVentas(desde: string, hasta: string) {
+    const formato = /^\d{4}-\d{2}-\d{2}$/;
+    if (!formato.test(desde || '') || !formato.test(hasta || '')) throw new BadRequestException('Selecciona fechas válidas.');
+    const inicio = new Date(`${desde}T00:00:00-04:00`);
+    const fin = new Date(`${hasta}T00:00:00-04:00`);
+    const dia = 86400000;
+    if (!Number.isFinite(inicio.getTime()) || !Number.isFinite(fin.getTime()) || inicio > fin || fin.getTime() - inicio.getTime() > 92 * dia || inicio.toISOString().slice(0, 10) !== desde || fin.toISOString().slice(0, 10) !== hasta) {
+      throw new BadRequestException('Selecciona un rango válido de hasta 93 días.');
+    }
+    const transacciones = await this.prisma.transaccion.findMany({
+      where: { createdAt: { gte: inicio, lt: new Date(fin.getTime() + dia) } },
+      select: { createdAt: true, pedidoId: true, monto: true, metodoPago: true, pedido: { select: { createdAt: true, detalles: { where: { estadoItem: { not: 'CANCELADO' } }, select: { cantidad: true, plato: { select: { id: true, nombre: true } } } } } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    const agrupados = new Map<string, { metodo: string; total: Prisma.Decimal; cantidad: number }>();
+    const pedidos = new Set<string>();
+    const productos = new Map<string, { nombre: string; cantidad: number }>();
+    let minutos = 0;
+    let tiemposValidos = 0;
+    for (const transaccion of transacciones) {
+      const grupo = agrupados.get(transaccion.metodoPago) || { metodo: transaccion.metodoPago, total: new Prisma.Decimal(0), cantidad: 0 };
+      grupo.total = grupo.total.plus(transaccion.monto);
+      grupo.cantidad++;
+      agrupados.set(transaccion.metodoPago, grupo);
+      if (pedidos.has(transaccion.pedidoId)) continue;
+      pedidos.add(transaccion.pedidoId);
+      const duracion = transaccion.createdAt.getTime() - transaccion.pedido.createdAt.getTime();
+      if (duracion >= 0) { minutos += duracion / 60000; tiemposValidos++; }
+      for (const detalle of transaccion.pedido.detalles) {
+        const actual = productos.get(detalle.plato.id) || { nombre: detalle.plato.nombre, cantidad: 0 };
+        actual.cantidad += detalle.cantidad;
+        productos.set(detalle.plato.id, actual);
+      }
+    }
+    const metodos = [...agrupados.values()].map(g => ({ metodo: g.metodo, total: Number(g.total), cantidad: g.cantidad }));
+    const masPedidos = [...productos.values()].sort((a, b) => b.cantidad - a.cantidad || a.nombre.localeCompare(b.nombre)).slice(0, 10);
+    const itemsListos = await this.prisma.detallePedido.findMany({
+      where: { listoAt: { gte: inicio, lt: new Date(fin.getTime() + dia) }, estadoItem: { not: 'CANCELADO' } },
+      select: { createdAt: true, listoAt: true },
+    });
+    const tiemposListos = itemsListos.flatMap(item => {
+      if (!item.listoAt) return [];
+      const tiempo = (item.listoAt.getTime() - item.createdAt.getTime()) / 60000;
+      return tiempo >= 0 ? [tiempo] : [];
+    });
+    return { desde, hasta, zonaHoraria: 'America/La_Paz', metodos, total: Number([...agrupados.values()].reduce((s, m) => s.plus(m.total), new Prisma.Decimal(0))), cantidad: transacciones.length, pedidosCobrados: pedidos.size, tiempoPromedioHastaCobroMin: tiemposValidos ? Math.round(minutos / tiemposValidos) : null, tiemposValidos, masPedidos, tiempoPromedioHastaListoMin: tiemposListos.length ? Math.round(tiemposListos.reduce((a, b) => a + b, 0) / tiemposListos.length) : null, itemsConTiempo: tiemposListos.length };
+  }
+
   async obtenerTransaccionesHoy() {
     const hoy = new Date();
     const veinticuatroHorasAtras = new Date(hoy.getTime() - 24 * 60 * 60 * 1000);
@@ -322,16 +353,15 @@ export class CajaService {
         },
       },
       orderBy: {
-        createdAt: 'asc', // Ascendente para asignar número de recibo correlativo por fecha
+        createdAt: 'asc',
       },
     });
 
-    const formatted = transacciones.map((t, idx) => {
+    const formatted = transacciones.map((t) => {
       const subtotal = Number(t.pedido.subtotal);
       const total = Number(t.monto);
       const cambio = Number(t.cambio);
-      const fechaStr = t.createdAt.toISOString().slice(0, 10).replace(/-/g, '');
-      const nroRecibo = `TKY-${fechaStr}-${String(idx + 1).padStart(3, '0')}`;
+      const nroRecibo = `TKY-${t.id.toUpperCase()}`;
 
       return {
         transaccionId: t.id,
@@ -340,8 +370,10 @@ export class CajaService {
         mesa: { numero: t.pedido.mesa.numero },
         mesero: { nombre: t.pedido.mesero.nombre },
         cajero: { nombre: t.caja.usuario.nombre },
-        items: t.pedido.detalles.map((d) => ({
-          nombre: d.plato.nombre,
+        cajeroEsResponsableTurno: true,
+        canalOrigen: t.pedido.canalOrigen,
+        items: t.pedido.detalles.filter(d => d.estadoItem !== 'CANCELADO').map((d) => ({
+          nombre: d.varianteNombreSnapshot ? `${d.plato.nombre} (${d.varianteNombreSnapshot})` : d.plato.nombre,
           cantidad: d.cantidad,
           precioUnitario: Number(d.precioUnitario),
           subtotal: Number(d.precioUnitario) * d.cantidad,
@@ -366,17 +398,20 @@ export class CajaService {
    * Abre un nuevo turno de caja declarando el fondo inicial de sencillo.
    */
   async abrirCaja(usuarioId: string, montoApertura: number) {
-    const cajaExistente = await this.prisma.caja.findFirst({
+    if (!Number.isFinite(montoApertura) || montoApertura < 0) throw new BadRequestException('El fondo inicial debe ser un monto válido y no negativo.');
+    return this.prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'caja-operaciones'}))`;
+    const cajaExistente = await tx.caja.findFirst({
       where: { estado: EstadoCaja.ABIERTA },
     });
     if (cajaExistente) {
       throw new BadRequestException('Ya existe un turno de caja abierto en el sistema.');
     }
 
-    const usuario = await this.prisma.usuario.findUnique({ where: { id: usuarioId } });
+    const usuario = await tx.usuario.findUnique({ where: { id: usuarioId } });
     if (!usuario) throw new NotFoundException('Usuario no encontrado');
 
-    const nuevaCaja = await this.prisma.caja.create({
+    const nuevaCaja = await tx.caja.create({
       data: {
         usuarioId,
         montoApertura: new Prisma.Decimal(montoApertura),
@@ -387,7 +422,7 @@ export class CajaService {
       },
     });
 
-    await this.auditoriaService.registrarEvento({
+    await tx.auditoriaEvento.create({ data: {
       tipoEvento: 'APERTURA_CAJA',
       usuarioId,
       usuarioNombre: usuario.nombre,
@@ -397,7 +432,7 @@ export class CajaService {
         cajaId: nuevaCaja.id,
         montoApertura,
       },
-    });
+    } });
 
     return {
       id: nuevaCaja.id,
@@ -406,23 +441,23 @@ export class CajaService {
       apertura: nuevaCaja.apertura,
       estado: nuevaCaja.estado,
     };
+    });
   }
 
   /**
    * Registra una salida de efectivo (gasto menor de caja chica) durante el turno.
    */
   async registrarEgreso(usuarioId: string, dto: { monto: number; motivo: string; autoriza?: string }) {
-    const caja = await this.prisma.caja.findFirst({
-      where: { estado: EstadoCaja.ABIERTA },
-    });
-    if (!caja) {
-      throw new BadRequestException('No hay una caja abierta para registrar egresos.');
+    if (!Number.isFinite(dto.monto) || dto.monto <= 0 || typeof dto.motivo !== 'string' || !dto.motivo.trim()) {
+      throw new BadRequestException('Indica un monto válido y el motivo de la salida.');
     }
-
-    const usuario = await this.prisma.usuario.findUnique({ where: { id: usuarioId } });
+    const { evento, usuario } = await this.prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'caja-operaciones'}))`;
+    const caja = await tx.caja.findFirst({ where: { estado: EstadoCaja.ABIERTA }, orderBy: { apertura: 'desc' } });
+    if (!caja) throw new BadRequestException('No hay una caja abierta para registrar egresos.');
+    const usuario = await tx.usuario.findUnique({ where: { id: usuarioId } });
     if (!usuario) throw new NotFoundException('Usuario no encontrado');
-
-    const evento = await this.auditoriaService.registrarEvento({
+    const evento = await tx.auditoriaEvento.create({ data: {
       tipoEvento: 'EGRESO_CAJA',
       usuarioId,
       usuarioNombre: usuario.nombre,
@@ -434,13 +469,15 @@ export class CajaService {
         motivo: dto.motivo,
         autoriza: dto.autoriza || usuario.nombre,
       },
+    } });
+    return { evento, usuario };
     });
 
     return {
       exito: true,
       mensaje: 'Salida de dinero registrada correctamente.',
       egreso: {
-        id: evento.id,
+        id: evento?.id,
         monto: Number(dto.monto),
         motivo: dto.motivo,
         autoriza: dto.autoriza || usuario.nombre,
@@ -475,7 +512,7 @@ export class CajaService {
     const eventosEgreso = await this.prisma.auditoriaEvento.findMany({
       where: {
         tipoEvento: 'EGRESO_CAJA',
-        createdAt: { gte: caja.apertura },
+        metadata: { path: ['cajaId'], equals: caja.id },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -488,10 +525,11 @@ export class CajaService {
       hora: e.createdAt,
     }));
 
-    const totalEgresos = egresos.reduce((acc, curr) => acc + curr.monto, 0);
+    const totalEgresosDecimal = egresos.reduce((acc, curr) => acc.plus(curr.monto), new Prisma.Decimal(0));
+    const totalEgresos = Number(totalEgresosDecimal);
 
     // Efectivo físico esperado = Fondo Inicial + Cobrado en Efectivo - Egresos
-    const balanceCaja = Math.max(0, montoApertura + totalEfectivo - totalEgresos);
+    const balanceCaja = Number(new Prisma.Decimal(montoApertura).plus(totalEfectivo).minus(totalEgresosDecimal));
 
     return {
       id: caja.id,
@@ -512,8 +550,10 @@ export class CajaService {
   /**
    * Cierra una caja de forma atómica, deduce egresos y calcula el arqueo final.
    */
-  async cerrarCaja(cajaId: string, montoCierre: number, desgloseBilletes?: any) {
-    return this.prisma.$transaction(async (tx) => {
+  async cerrarCaja(cajaId: string, montoCierre: number, desgloseBilletes?: any, usuarioId?: string) {
+    if (!Number.isFinite(montoCierre) || montoCierre < 0) throw new BadRequestException('El efectivo contado debe ser un monto válido y no negativo.');
+    const cierre = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'caja-operaciones'}))`;
       const caja = await tx.caja.findUnique({
         where: { id: cajaId },
       });
@@ -533,14 +573,16 @@ export class CajaService {
       const eventosEgreso = await tx.auditoriaEvento.findMany({
         where: {
           tipoEvento: 'EGRESO_CAJA',
-          createdAt: { gte: caja.apertura },
+          metadata: { path: ['cajaId'], equals: caja.id },
         },
       });
-      const totalEgresos = eventosEgreso.reduce((acc, e) => acc + Number((e.metadata as any)?.monto || 0), 0);
+      const totalEgresosDecimal = eventosEgreso.reduce((acc, e) => acc.plus(Number((e.metadata as any)?.monto || 0)), new Prisma.Decimal(0));
+      const totalEgresos = Number(totalEgresosDecimal);
 
       // Efectivo real esperado en gaveta
-      const balanceEsperado = montoApertura + totalEfectivo - totalEgresos;
-      const diferencia = montoCierre - balanceEsperado; // > 0: sobrante, < 0: faltante, == 0: cuadrada
+      const balanceEsperadoDecimal = new Prisma.Decimal(montoApertura).plus(totalEfectivo).minus(totalEgresosDecimal);
+      const balanceEsperado = Number(balanceEsperadoDecimal);
+      const diferencia = Number(new Prisma.Decimal(montoCierre).minus(balanceEsperadoDecimal)); // > 0: sobrante, < 0: faltante, == 0: cuadrada
 
       const cajaCerrada = await tx.caja.update({
         where: { id: cajaId },
@@ -555,11 +597,12 @@ export class CajaService {
         },
       });
 
-      await this.auditoriaService.registrarEvento({
+      const responsable = usuarioId ? await tx.usuario.findUnique({ where: { id: usuarioId }, select: { id: true, nombre: true, rol: true } }) : cajaCerrada.usuario;
+      await tx.auditoriaEvento.create({ data: {
         tipoEvento: 'CIERRE_CAJA',
-        usuarioId: cajaCerrada.usuarioId,
-        usuarioNombre: cajaCerrada.usuario.nombre,
-        rolUsuario: cajaCerrada.usuario.rol,
+        usuarioId: usuarioId || cajaCerrada.usuarioId,
+        usuarioNombre: responsable?.nombre || null,
+        rolUsuario: responsable?.rol || null,
         descripcion: `Cierre de turno realizado. Efectivo Esperado: Bs. ${balanceEsperado.toFixed(2)} | Efectivo Declarado: Bs. ${montoCierre.toFixed(2)} | Diferencia: Bs. ${diferencia.toFixed(2)}`,
         metadata: {
           cajaId: cajaCerrada.id,
@@ -573,7 +616,7 @@ export class CajaService {
           transaccionesCount: cajaCerrada._count.transacciones,
           desgloseBilletes: desgloseBilletes || null,
         },
-      });
+      } });
 
       const result = {
         cajaId: cajaCerrada.id,
@@ -588,19 +631,18 @@ export class CajaService {
         diferencia,
         transaccionesCount: cajaCerrada._count.transacciones,
         cajero: cajaCerrada.usuario.nombre,
+        cerradoPor: responsable?.nombre || null,
+        auditoriaDisponible: true,
         apertura: cajaCerrada.apertura,
         cierre: cajaCerrada.cierre,
         estado: cajaCerrada.estado,
         desgloseBilletes: desgloseBilletes || null,
       };
 
-      // Emitir evento por WebSockets fuera de la transacción
-      setTimeout(() => {
-        this.gateway.broadcastCajaCerrada(result);
-      }, 0);
-
       return result;
     });
+    this.gateway.broadcastCajaCerrada(cierre);
+    return cierre;
   }
 
   /**
@@ -617,12 +659,29 @@ export class CajaService {
       take: limite,
     });
 
+    if (!cajas.length) return [];
+    const aperturaMasAntigua = new Date(Math.min(...cajas.map(c => c.apertura.getTime())));
+    const cierres = await this.prisma.auditoriaEvento.findMany({
+      where: { tipoEvento: 'CIERRE_CAJA', createdAt: { gte: aperturaMasAntigua } },
+      orderBy: { createdAt: 'desc' },
+      select: { metadata: true, usuarioNombre: true },
+    });
+    const porCaja = new Map<string, typeof cierres[number]>();
+    for (const evento of cierres) {
+      const id = (evento.metadata as any)?.cajaId;
+      if (id && !porCaja.has(id)) porCaja.set(id, evento);
+    }
+
     return cajas.map((c) => {
       const montoApertura = Number(c.montoApertura);
-      const montoCierre = Number(c.montoCierre || 0);
+      const montoCierre = c.montoCierre === null ? null : Number(c.montoCierre);
       const totalVentas = Number(c.totalVentas);
       const totalEfectivo = Number(c.totalEfectivo);
       const totalQr = Number(c.totalQr);
+      const totalTarjeta = Number(c.totalTarjeta);
+      const evento = porCaja.get(c.id);
+      const registro = evento?.metadata as any;
+      const auditoriaDisponible = typeof registro?.balanceEsperado === 'number' && typeof registro?.diferencia === 'number' && typeof registro?.totalEgresos === 'number';
 
       return {
         id: c.id,
@@ -634,6 +693,12 @@ export class CajaService {
         totalVentas,
         totalEfectivo,
         totalQr,
+        totalTarjeta,
+        totalEgresos: auditoriaDisponible ? registro.totalEgresos : null,
+        balanceEsperado: auditoriaDisponible ? registro.balanceEsperado : null,
+        diferencia: auditoriaDisponible ? registro.diferencia : null,
+        cerradoPor: evento?.usuarioNombre || null,
+        auditoriaDisponible,
         transaccionesCount: c._count.transacciones,
       };
     });

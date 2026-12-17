@@ -14,6 +14,7 @@ export interface DatosRecibo {
   mesa: { numero: string };
   mesero: { nombre: string };
   cajero: { nombre: string };
+  cajeroEsResponsableTurno?: boolean;
   canalOrigen?: string;
   items: {
     nombre: string;
@@ -46,21 +47,11 @@ export class ComprobanteComponent {
   @Input() datos: DatosRecibo | null = null;
   @Output() close = new EventEmitter<void>();
 
-  get qrControlUrl(): string {
-    if (!this.datos) return '';
-    const hash = this.generarHashControl();
-    const payload = `TKY|${this.datos.nroRecibo}|${hash}|Bs.${this.datos.total}`;
-    return `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(payload)}`;
-  }
-
-  get hashControl(): string {
-    return this.generarHashControl();
-  }
-
   get fechaFormateada(): string {
     if (!this.datos?.fecha) return '';
     const d = new Date(this.datos.fecha);
     return d.toLocaleDateString('es-BO', {
+      timeZone: 'America/La_Paz',
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -71,6 +62,7 @@ export class ComprobanteComponent {
     if (!this.datos?.fecha) return '';
     const d = new Date(this.datos.fecha);
     return d.toLocaleTimeString('es-BO', {
+      timeZone: 'America/La_Paz',
       hour: '2-digit',
       minute: '2-digit',
     });
@@ -93,15 +85,4 @@ export class ComprobanteComponent {
     this.close.emit();
   }
 
-  private generarHashControl(): string {
-    if (!this.datos) return '000000';
-    const raw = `${this.datos.transaccionId}-${this.datos.total}-${this.datos.fecha}`;
-    let hash = 0;
-    for (let i = 0; i < raw.length; i++) {
-      const chr = raw.charCodeAt(i);
-      hash = (hash << 5) - hash + chr;
-      hash |= 0;
-    }
-    return Math.abs(hash).toString(16).padStart(8, '0').slice(0, 8);
-  }
 }
