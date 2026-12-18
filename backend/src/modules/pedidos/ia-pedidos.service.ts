@@ -8,6 +8,7 @@ export interface PlatoDisponible {
   descripcion?: string | null;
   precioVenta: number;
   categoriaId: number;
+  categoriaNombre?: string;
   horaInicio?: string | null;
   horaFin?: string | null;
   enHorario: boolean;
@@ -71,6 +72,12 @@ export class IaPedidosService {
       throw new BadRequestException('No hay platos disponibles en este momento.');
     }
 
+    const seleccionPendiente = this.resolverTamanoPendiente(textoCliente, historial, comandaPrevia, platosDisponibles);
+    if (seleccionPendiente) return seleccionPendiente;
+
+    const consultaCervezas = this.responderConsultaCervezas(textoCliente, historial, comandaPrevia, platosDisponibles);
+    if (consultaCervezas) return consultaCervezas;
+
     if (this.geminiApiKey) {
       try {
         const resultado = await this.interpretarConGemini(
@@ -86,6 +93,97 @@ export class IaPedidosService {
     }
 
     return this.interpretarConMotorLocal(textoCliente, comandaPrevia, platosDisponibles, historial);
+  }
+
+  private claveTamano(texto: string): string {
+    return this.normalizar(texto.toLowerCase()
+      .replace(/\b(dos|2)\s*(?:litros?\s*)?y\s*medio\b/g, '2 5 litros')
+      .replace(/\b2[.,]5\b/g, '2 5')
+      .replace(/\buna?\s+litro\b/g, '1 litro')
+      .replace(/\bdos\s+litros?\b/g, '2 litros')
+      .replace(/\btres\s+litros?\b/g, '3 litros'));
+  }
+
+  private resolverTamanoPendiente(
+    texto: string,
+    historial: Array<{ rol: 'usuario' | 'asistente'; texto: string }>,
+    comanda: ItemInterpretado[],
+    platos: PlatoDisponible[],
+  ): ResultadoConversacionIA | null {
+    const ultimo = historial[historial.length - 1];
+    if (!ultimo || ultimo.rol !== 'asistente') return null;
+    const pregunta = platos.find((p) => p.variantes?.length && (
+      ultimo.texto.includes(`¿Qué tamaño prefiere de ${p.nombre}?`) ||
+      ultimo.texto.includes(`¿Qué presentación prefiere de ${p.nombre}?`)
+    ));
+    if (!pregunta) return null;
+    const respuesta = this.claveTamano(texto);
+    // Una nueva consulta o un pedido de otro producto no debe tratarse como elección de tamaño.
+    if (!/^(?:(?:el|la|de|del|una?|quiero|quisiera|por favor)\s+)*(?:\d+(?:\s+\d+)?(?:\s+litros?)?|medio|entero|grande|pequeno)(?:\s+(?:por favor|gracias))?$/.test(respuesta)) return null;
+    const elegidas = pregunta.variantes!.filter((v) => {
+      const nombre = this.claveTamano(v.nombre);
+      const sinUnidad = nombre.replace(/\s+litros?$/, '');
+      const limpio = respuesta.replace(/^(?:(?:el|la|de|del|una?|quiero|quisiera|por favor)\s+)+/, '').replace(/\s+(?:por favor|gracias)$/, '');
+      return limpio === nombre || limpio === sinUnidad;
+    });
+    if (elegidas.length !== 1) {
+      return {
+        respuestaMesero: `Ese tamaño no está disponible para ${pregunta.nombre}. ¿Qué tamaño prefiere de ${pregunta.nombre}? ${pregunta.variantes!.map((v) => `${v.nombre}: Bs. ${Number(v.precio).toFixed(2)}`).join('; ')}.`,
+        comandaActualizada: comanda,
+        estadoConversacion: 'TOMANDO_PEDIDO',
+        totalEstimado: comanda.reduce((total, i) => total + Number(i.precioUnitario) * Number(i.cantidad), 0),
+        motor: 'local',
+      };
+    }
+    const solicitud = [...historial].reverse().find((m) => m.rol === 'usuario' && this.normalizar(m.texto).includes(this.normalizar(pregunta.nombre)));
+    // Solo inferimos cantidad si existe una solicitud previa del producto.
+    if (!solicitud) return null;
+    return this.interpretarConMotorLocal(elegidas[0].nombre, comanda, platos, [
+      solicitud,
+      { rol: 'asistente', texto: `¿Qué tamaño prefiere de ${pregunta.nombre}?` },
+    ]);
+  }
+
+  /** Resuelve consultas de la categoría contra la carta, sin que el modelo omita opciones. */
+  private responderConsultaCervezas(
+    texto: string,
+    historial: Array<{ rol: 'usuario' | 'asistente'; texto: string }>,
+    comanda: ItemInterpretado[],
+    platos: PlatoDisponible[],
+  ): ResultadoConversacionIA | null {
+    const consulta = this.normalizar(texto);
+    const cervezas = platos.filter((p) => this.normalizar(p.categoriaNombre || '') === 'cerveza');
+    const mencionaProducto = cervezas.some((p) => consulta.includes(this.normalizar(p.nombre)));
+    const pideProducto = /\b(quiero|quisiera|dame|deme|traeme|traiga|pido|pedir|agrega|agregue|anade|anadir|ponme|sirveme)\b/.test(consulta);
+    const preguntaListado = /\b(que|cual|cuales|cuantas|hay|tienen|tienes|ofrecen|disponibles|opciones|lista|listado|menu|carta|venden)\b/.test(consulta);
+    const seguimiento = /^(y\s+)?(solo\s+)?(tienes|tienen|hay|es|son)\s+(eso|esas|esas\s+cervezas|una|esa)(\s+nomas)?[\s?.!]*$/.test(consulta)
+      || /^(hay|tienen|tienes)\s+(otras|mas)(\s+opciones)?[\s?.!]*$/.test(consulta);
+    const ultimoUsuario = [...historial].reverse().find((m) => m.rol === 'usuario');
+    const ultimoAsistente = [...historial].reverse().find((m) => m.rol === 'asistente');
+    const contexto = this.normalizar(ultimoUsuario?.texto || '');
+    const respuestaAnterior = this.normalizar(ultimoAsistente?.texto || '');
+    const temaCerveza = /\b(cerveza|cervezas|chela|chelas)\b/.test(consulta)
+      || (seguimiento && (/\b(cerveza|cervezas|chela|chelas)\b/.test(contexto)
+        || (cervezas.some((p) => contexto.includes(this.normalizar(p.nombre))) && /\b(cerveza|cervezas)\b/.test(respuestaAnterior))));
+    if (!temaCerveza || pideProducto || mencionaProducto || (!preguntaListado && !seguimiento)) return null;
+
+    const disponibles = cervezas.filter((p) => p.enHorario && (!p.controlarStock || p.stockActual == null || p.stockActual > 0));
+    const opciones = disponibles.map((p) => {
+      const capacidad = p.descripcion?.match(/\b\d+(?:[.,]\d+)?\s*(?:litros?|ml)\b/i)?.[0];
+      const precios = p.variantes?.length
+        ? p.variantes.map((v) => `${v.nombre}: Bs. ${Number(v.precio).toFixed(2)}`).join('; ')
+        : `Bs. ${Number(p.precioVenta).toFixed(2)}`;
+      return `${p.nombre}${capacidad ? ` (${capacidad})` : ''}: ${precios}`;
+    });
+    return {
+      respuestaMesero: opciones.length
+        ? `Las cervezas disponibles son: ${opciones.join(' · ')}. ¿Desea alguna?`
+        : 'En este momento no hay cervezas disponibles en la carta. Puede consultar al personal por otras bebidas.',
+      comandaActualizada: comanda,
+      estadoConversacion: comanda.length ? 'TOMANDO_PEDIDO' : 'SALUDO',
+      totalEstimado: comanda.reduce((total, item) => total + Number(item.precioUnitario) * Number(item.cantidad), 0),
+      motor: 'local',
+    };
   }
 
   // ─────────────────────────────────────────────
@@ -112,6 +210,7 @@ export class IaPedidosService {
         id: p.id,
         nombre: p.nombre,
         descripcion: p.descripcion,
+        categoria: p.categoriaNombre,
         precioBase: Number(p.precioVenta),
         enHorario: p.enHorario,
         horarioAtencion: p.horaInicio ? `${p.horaInicio} a ${p.horaFin || '23:59'}` : 'Todo el día',
@@ -130,10 +229,12 @@ PERSONALIDAD Y TONO PROFESIONAL:
 - Usa siempre los nombres exactos de los platos tal como figuran en "CARTA REAL" (por ejemplo, "Pique", no inventes variantes ni nombres que no existan).
 
 COMPORTAMIENTO Y REGLAS DE CONVERSACIÓN:
+- Nunca afirmes haber solicitado la cuenta, avisado al mesero, enviado algo a cocina o procesado un pago: esas acciones requieren los controles de la aplicación. Indica al cliente que use el botón correspondiente o consulte al personal.
 1. SALUDO O CONSULTAS DE MENÚ:
    - Si el cliente solo saluda (ej: "hola", "buenas tardes", "buen día") o pregunta qué recomienda la casa, NO fuerces la comanda de inmediato.
    - Saluda cordialmente, presenta las especialidades disponibles en este horario (enHorario: true) y sugiere bebidas tradicionales.
    - Marca "estadoConversacion": "SALUDO".
+   - Al consultar una categoría o preguntar si hay más opciones, revisa todos los productos de esa categoría en la carta y su horario y stock; no afirmes que solo hay uno si existen otros disponibles.
 
 2. HORARIOS DE ATENCIÓN (MUY IMPORTANTE):
    - Revisa siempre los campos "enHorario" y "horarioAtencion" de cada producto.
@@ -574,7 +675,7 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
     } else if (avisosFueraHorario.length > 0) {
       estado = 'TOMANDO_PEDIDO';
       const sugeridos = platos
-        .filter((p) => p.enHorario && (!p.controlarStock || !p.stockActual || p.stockActual > 0))
+        .filter((p) => p.enHorario && (!p.controlarStock || p.stockActual == null || p.stockActual > 0))
         .slice(0, 3)
         .map((p) => p.nombre);
       const textoSugeridos = sugeridos.length > 0 ? ` En este horario contamos con ${sugeridos.join(', ')}.` : '';
@@ -820,6 +921,7 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
         descripcion: true,
         precioVenta: true,
         categoriaId: true,
+        categoria: { select: { nombre: true } },
         horaInicio: true,
         horaFin: true,
         stockActual: true,
@@ -851,6 +953,7 @@ ${JSON.stringify(cartaJSON, null, 2)}`;
         descripcion: p.descripcion,
         precioVenta: Number(p.precioVenta),
         categoriaId: p.categoriaId,
+        categoriaNombre: p.categoria?.nombre,
         horaInicio: p.horaInicio,
         horaFin: p.horaFin,
         enHorario,
