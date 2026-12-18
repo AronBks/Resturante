@@ -97,41 +97,28 @@
           <lucide-icon name="wallet" class="icon-lg text-gold"></lucide-icon>
         </div>
         <div class="apertura-texts">
-          <h2>Apertura de Turno de Caja</h2>
-          <p>Para iniciar operaciones y cuadrar tu gaveta al final del día, declara tu fondo inicial de sencillo:</p>
+          <span class="apertura-eyebrow">CAJA SIN TURNO ABIERTO</span>
+          <h2>Abrir turno de caja</h2>
+          <p>Cuenta el efectivo con el que comenzarás el turno e ingresa el monto.</p>
         </div>
       </div>
 
       <div class="apertura-body">
-        <label class="apertura-label">Fondo de Sencillo Inicial (Bs.):</label>
-        
-        <!-- Chips rápidos sugeridos -->
-        <div class="chips-fondos-rapidos">
-          <button type="button" class="chip-monto" [class.active]="montoAperturaInput() === 50" (click)="seleccionarFondoRapido(50)">Bs. 50</button>
-          <button type="button" class="chip-monto" [class.active]="montoAperturaInput() === 100" (click)="seleccionarFondoRapido(100)">Bs. 100</button>
-          <button type="button" class="chip-monto" [class.active]="montoAperturaInput() === 150" (click)="seleccionarFondoRapido(150)">Bs. 150</button>
-          <button type="button" class="chip-monto" [class.active]="montoAperturaInput() === 200" (click)="seleccionarFondoRapido(200)">Bs. 200</button>
-          <button type="button" class="chip-monto" [class.active]="montoAperturaInput() === 0" (click)="seleccionarFondoRapido(0)">Bs. 0 (Sin fondo)</button>
-        </div>
-
+        <label class="apertura-label" for="apertura-monto">Fondo inicial de efectivo <span>*</span></label>
+        <p class="apertura-helper">Es el dinero que ya está en la gaveta antes de comenzar a cobrar.</p>
         <div class="input-apertura-wrap">
           <span class="currency-prefix">Bs.</span>
-          <input 
-            type="number" 
-            min="0" 
-            step="10"
-            [value]="montoAperturaInput()"
-            (input)="montoAperturaInput.set($any($event.target).value === '' ? null : +$any($event.target).value)"
-            placeholder="0.00"
-            class="input-apertura"
-          />
+          <input id="apertura-monto" type="text" inputmode="decimal" autocomplete="off"
+            [value]="montoAperturaTexto()" (input)="onMontoAperturaInput($any($event.target).value)"
+            [disabled]="isAbriendoCaja()" placeholder="Ingresa el monto contado" class="input-apertura" aria-describedby="apertura-ayuda" />
         </div>
+        <span class="apertura-quick-label" id="apertura-ayuda">O selecciona un monto frecuente</span>
+        <div class="chips-fondos-rapidos">
+          <button *ngFor="let monto of [0, 50, 100, 200]" type="button" class="chip-monto" [class.active]="montoAperturaInput() === monto" [attr.aria-pressed]="montoAperturaInput() === monto" [disabled]="isAbriendoCaja()" (click)="seleccionarFondoRapido(monto)">{{ monto === 0 ? 'Sin fondo · Bs. 0' : 'Bs. ' + monto }}</button>
+        </div>
+        <div class="apertura-tip"><lucide-icon name="info" class="icon-sm"></lucide-icon><span>Este fondo será el punto de partida para calcular el efectivo esperado al cerrar el turno.</span></div>
 
-        <p class="apertura-tip">
-          💡 Este fondo queda registrado como punto de partida. Al momento del arqueo final, el sistema lo sumará a tus cobros en efectivo para darte el total exacto que debe haber en gaveta.
-        </p>
-
-        <div class="error-banner" *ngIf="aperturaError()">
+        <div class="error-banner" role="alert" *ngIf="aperturaError()">
           {{ aperturaError() }}
         </div>
 
@@ -141,7 +128,7 @@
           (click)="abrirTurno()"
         >
           <lucide-icon name="check-circle-2" class="icon-sm"></lucide-icon>
-          <span>{{ isAbriendoCaja() ? 'Abriendo Turno...' : 'Iniciar Turno de Caja' }}</span>
+          <span>{{ isAbriendoCaja() ? 'Abriendo turno…' : 'Abrir turno' }}</span>
         </button>
       </div>
     </div>
@@ -158,7 +145,7 @@
           </div>
           <div class="caja-tag-group">
             <span class="lbl">APERTURA</span>
-            <p class="apertura-time">{{ activeCaja().apertura | date:'medium' }}</p>
+            <p class="apertura-time">{{ activeCaja().apertura | date:'dd/MM/yyyy HH:mm':'-0400' }} · Bolivia</p>
           </div>
         </div>
         <div class="caja-status-wrapper">
@@ -166,6 +153,11 @@
             <span class="badge-dot"></span> TURNO {{ activeCaja().estado }}
           </span>
         </div>
+      </div>
+
+      <div *ngIf="turnoEsAnterior()" class="turno-anterior-aviso" role="status">
+        <lucide-icon name="alert-circle" class="icon-md"></lucide-icon>
+        <div><strong>Este turno se abrió en un día anterior</strong><p>Los importes incluyen todos los movimientos desde la apertura, incluso los de otros días. Revisa el turno y realiza el arqueo cuando corresponda; no se cierra automáticamente.</p></div>
       </div>
 
       <!-- Grid de KPIs (Desglose Exacto en 4 Columnas) -->
@@ -187,7 +179,7 @@
             <div class="kpi-icon-pill green"><lucide-icon name="banknote" class="icon-sm"></lucide-icon></div>
           </div>
           <h2 class="kpi-val text-success">Bs. {{ ventasEfectivo() | number:'1.2-2' }}</h2>
-          <span class="kpi-sub">Dinero ingresado a gaveta</span>
+          <span class="kpi-sub">Cobros desde la apertura del turno</span>
         </div>
 
         <!-- Ventas QR -->
@@ -197,7 +189,7 @@
             <div class="kpi-icon-pill blue"><lucide-icon name="qr-code" class="icon-sm"></lucide-icon></div>
           </div>
           <h2 class="kpi-val text-blue">Bs. {{ ventasQr() | number:'1.2-2' }}</h2>
-          <span class="kpi-sub">Directo en cuenta bancaria</span>
+          <span class="kpi-sub">Cobros QR desde la apertura del turno</span>
         </div>
 
         <!-- Egresos / Salidas -->
@@ -559,40 +551,39 @@
      ═══════════════════════════════════════════ -->
 <div class="modal-overlay" *ngIf="egresoModalOpen()" (click)="cerrarEgresoModal()"></div>
 
-<div class="modal-card glass-panel" [class.open]="egresoModalOpen()">
-  <div class="modal-header">
-    <h2>
-      <lucide-icon name="minus" class="icon-md text-danger"></lucide-icon>
-      <span>Salida de Efectivo / Caja Chica</span>
-    </h2>
-    <button class="close-x-btn" (click)="cerrarEgresoModal()"><lucide-icon name="x" class="icon-md"></lucide-icon></button>
+<div *ngIf="egresoModalOpen()" class="modal-card modal-egreso glass-panel open" role="dialog" aria-modal="true" aria-labelledby="egreso-title">
+  <div class="modal-header egreso-header">
+    <div class="egreso-heading"><span class="egreso-heading-icon"><lucide-icon name="wallet" class="icon-md"></lucide-icon></span><div><span class="egreso-eyebrow">CONTROL DE CAJA</span><h2 id="egreso-title">Registrar salida</h2><p>Registra el efectivo utilizado durante el turno.</p></div></div>
+    <button type="button" class="close-x-btn" (click)="cerrarEgresoModal()" [disabled]="isRegistrandoEgreso()" aria-label="Cerrar ventana"><lucide-icon name="x" class="icon-md"></lucide-icon></button>
   </div>
 
-  <div class="modal-body">
-    <p class="modal-intro">
-      Registra cualquier dinero que salga de la gaveta para compras o pagos operativos, para que el arqueo de cierre cuadre exactamente:
-    </p>
+  <div class="modal-body egreso-body">
+    <div class="egreso-context"><span>EFECTIVO ESPERADO EN CAJA</span><strong>Bs. {{ balanceTeorico() | number:'1.2-2' }}</strong><small>Saldo calculado antes de esta salida</small></div>
 
     <div class="input-group">
-      <label for="egresoMonto">Monto Retirado (Bs.) *</label>
+      <label for="egresoMonto">Monto de la salida <span>*</span></label>
+      <div class="egreso-amount"><span>Bs.</span>
       <input 
         id="egresoMonto"
-        type="number" 
-        min="1" 
-        step="0.50" 
-        placeholder="Ej. 30.00"
-        [value]="egresoMonto() || ''"
-        (input)="egresoMonto.set(+$any($event.target).value)"
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        placeholder="0.00"
+        [value]="egresoMontoTexto()"
+        (input)="onEgresoMontoInput($any($event.target).value)"
         [disabled]="isRegistrandoEgreso()"
+        aria-describedby="egreso-amount-help"
       />
+      </div><small id="egreso-amount-help">Ingresa el importe que sale de la gaveta.</small>
     </div>
 
     <div class="input-group">
-      <label for="egresoMotivo">Motivo o Concepto del Gasto *</label>
+      <label for="egresoMotivo">Motivo de la salida <span>*</span></label>
       <input 
         id="egresoMotivo"
         type="text" 
-        placeholder="Ej. Compra de carbón, verduras, pan, hielo..."
+        placeholder="Ej. Compra de hielo"
+        maxlength="250"
         [value]="egresoMotivo()"
         (input)="egresoMotivo.set($any($event.target).value)"
         [disabled]="isRegistrandoEgreso()"
@@ -600,26 +591,29 @@
     </div>
 
     <div class="input-group">
-      <label for="egresoAutoriza">Quién Retiró / Autorizó (Opcional)</label>
+      <label for="egresoAutoriza">Persona de referencia <small>Opcional</small></label>
       <input 
         id="egresoAutoriza"
         type="text" 
-        placeholder="Ej. Cocinero Marco, Don Roberto..."
+        placeholder="Nombre de quien recibió o autorizó"
+        maxlength="120"
         [value]="egresoAutoriza()"
         (input)="egresoAutoriza.set($any($event.target).value)"
         [disabled]="isRegistrandoEgreso()"
       />
     </div>
 
-    <div class="error-banner" *ngIf="egresoError()">
+    <div class="egreso-note"><lucide-icon name="info" class="icon-sm"></lucide-icon><span>Esta salida se descontará del efectivo esperado del turno y quedará registrada con tu usuario.</span></div>
+    <div class="egreso-warning" *ngIf="egresoMonto() !== null && egresoMonto()! > balanceTeorico()">El monto supera el efectivo esperado. Verifica la cantidad antes de registrar la salida.</div>
+    <div class="error-banner" role="alert" *ngIf="egresoError()">
       {{ egresoError() }}
     </div>
   </div>
 
-  <div class="modal-footer">
-    <button class="btn-secondary" (click)="cerrarEgresoModal()" [disabled]="isRegistrandoEgreso()">Cancelar</button>
-    <button class="btn-primary danger" (click)="confirmarEgreso()" [disabled]="isRegistrandoEgreso() || !egresoMonto() || !egresoMotivo()">
-      {{ isRegistrandoEgreso() ? 'Registrando...' : 'Confirmar Salida de Dinero' }}
+  <div class="modal-footer egreso-footer">
+    <button type="button" class="btn-secondary" (click)="cerrarEgresoModal()" [disabled]="isRegistrandoEgreso()">Cancelar</button>
+    <button type="button" class="btn-primary danger" (click)="confirmarEgreso()" [disabled]="isRegistrandoEgreso() || !egresoMonto() || !egresoMotivo().trim()">
+      {{ isRegistrandoEgreso() ? 'Registrando…' : 'Registrar salida' }}
     </button>
   </div>
 </div>
@@ -629,23 +623,24 @@
      ═══════════════════════════════════════════ -->
 <div class="modal-overlay" *ngIf="cerrarCajaModalOpen()" (click)="cerrarCajaModal()"></div>
 
-<div class="modal-card modal-arqueo glass-panel" [class.open]="cerrarCajaModalOpen()">
+<div *ngIf="cerrarCajaModalOpen()" class="modal-card modal-arqueo glass-panel open" role="dialog" aria-modal="true" aria-labelledby="arqueo-title">
   
   <!-- Paso 1: Formulario de arqueo -->
-  <div *ngIf="!cierreExitosoResult()">
-    <div class="modal-header">
-      <h2><lucide-icon name="lock" class="icon-md"></lucide-icon> Arqueo Final y Cierre de Caja</h2>
-      <button class="close-x-btn" (click)="cerrarCajaModal()"><lucide-icon name="x" class="icon-md"></lucide-icon></button>
+  <div *ngIf="!cierreExitosoResult()" class="arqueo-layout">
+    <div class="modal-header arqueo-header">
+      <div class="arqueo-heading"><span class="arqueo-heading-icon"><lucide-icon name="lock" class="icon-md"></lucide-icon></span><div><span class="arqueo-kicker">CIERRE DE TURNO</span><h2 id="arqueo-title">Arqueo de caja</h2><p>Cuenta el efectivo de la gaveta y registra el resultado.</p></div></div>
+      <button type="button" class="close-x-btn" (click)="cerrarCajaModal()" [disabled]="isCerrando()" aria-label="Cerrar ventana"><lucide-icon name="x" class="icon-md"></lucide-icon></button>
     </div>
 
     <div class="modal-body">
-      
+      <div *ngIf="turnoEsAnterior()" class="turno-anterior-aviso arqueo-turno-aviso" role="status"><lucide-icon name="alert-circle" class="icon-md"></lucide-icon><div><strong>Turno de un día anterior</strong><p>Este arqueo incluye los movimientos desde el {{ activeCaja()?.apertura | date:'dd/MM/yyyy HH:mm':'-0400' }} (hora de Bolivia), no solo los de hoy.</p></div></div>
       <!-- Resumen de Auditoría Esperada -->
       <div class="audit-summary-box">
         <div class="summary-item highlight-item">
-          <span>Efectivo Físico Esperado en Gaveta:</span>
+          <span>Efectivo esperado en caja</span>
           <strong class="val gold">Bs. {{ balanceTeorico() | number:'1.2-2' }}</strong>
         </div>
+        <p class="arqueo-hint">El saldo es calculado; las transferencias QR no forman parte del efectivo en gaveta.</p>
         <div class="summary-sub-row">
           <span>(+) Fondo Inicial: Bs. {{ montoApertura() | number:'1.2-2' }}</span>
           <span>(+) Cobrado Efectivo: Bs. {{ ventasEfectivo() | number:'1.2-2' }}</span>
@@ -662,7 +657,7 @@
           (click)="setModoConteo('directo')"
         >
           <lucide-icon name="wallet" [size]="14"></lucide-icon>
-          <span>Escribir Total Directo</span>
+          <span>Ingresar total</span>
         </button>
         <button 
           type="button" 
@@ -671,119 +666,46 @@
           (click)="setModoConteo('calculadora')"
         >
           <lucide-icon name="calculator" [size]="14"></lucide-icon>
-          <span>Calculadora de Billetes y Monedas</span>
+          <span>Contar billetes y monedas</span>
         </button>
       </div>
 
       <!-- MODO 1: Input de conteo físico directo -->
       <div class="input-group" *ngIf="modoConteo() === 'directo'">
-        <label for="montoFisico">Efectivo Físico Contado en Gaveta (Bs.)</label>
+        <label for="montoFisico">Efectivo contado en caja (Bs.)</label>
         <input 
           id="montoFisico"
-          type="number" 
-          min="0"
-          step="0.01"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
           placeholder="Ingrese el monto total contado"
-          [value]="montoCierreFisico()"
+          [value]="montoCierreTexto()"
           (input)="onMontoCierreInput($any($event.target).value)"
           [disabled]="isCerrando()"
         />
+        <small class="arqueo-field-help">Ingresa el total que contaste. Si no hay efectivo, escribe 0.</small>
       </div>
 
       <!-- MODO 2: Calculadora de Billetes y Monedas Bolivianas -->
       <div class="calculadora-billetes-box" *ngIf="modoConteo() === 'calculadora'">
         <div class="calc-header">
-          <span class="calc-title">Conteo por Denominación (Bolivia):</span>
-          <button type="button" class="btn-clear-calc" (click)="limpiarCalculadora()">Limpiar</button>
+          <div><span class="calc-title">Conteo por denominación</span><p class="arqueo-field-help">Indica cuántos billetes y monedas tienes.</p></div>
+          <button type="button" class="btn-clear-calc" (click)="limpiarCalculadora()" [disabled]="isCerrando()">Limpiar conteo</button>
         </div>
 
         <div class="denominaciones-grid">
-          <!-- Billetes -->
-          <div class="denom-item">
-            <span class="denom-lbl">Bs. 200</span>
+          <div class="denom-item" *ngFor="let denominacion of denominaciones">
+            <div class="denom-labels"><span class="denom-lbl">Bs. {{ denominacion.etiqueta }}</span><span>{{ denominacion.tipo }}</span></div>
             <div class="stepper-wrap">
-              <button type="button" (click)="ajustarBillete('b200', -1)">-</button>
-              <input type="number" min="0" [value]="conteoBilletes().b200" (input)="onBilleteInput('b200', $any($event.target).value)" />
-              <button type="button" (click)="ajustarBillete('b200', 1)">+</button>
-            </div>
-          </div>
-
-          <div class="denom-item">
-            <span class="denom-lbl">Bs. 100</span>
-            <div class="stepper-wrap">
-              <button type="button" (click)="ajustarBillete('b100', -1)">-</button>
-              <input type="number" min="0" [value]="conteoBilletes().b100" (input)="onBilleteInput('b100', $any($event.target).value)" />
-              <button type="button" (click)="ajustarBillete('b100', 1)">+</button>
-            </div>
-          </div>
-
-          <div class="denom-item">
-            <span class="denom-lbl">Bs. 50</span>
-            <div class="stepper-wrap">
-              <button type="button" (click)="ajustarBillete('b50', -1)">-</button>
-              <input type="number" min="0" [value]="conteoBilletes().b50" (input)="onBilleteInput('b50', $any($event.target).value)" />
-              <button type="button" (click)="ajustarBillete('b50', 1)">+</button>
-            </div>
-          </div>
-
-          <div class="denom-item">
-            <span class="denom-lbl">Bs. 20</span>
-            <div class="stepper-wrap">
-              <button type="button" (click)="ajustarBillete('b20', -1)">-</button>
-              <input type="number" min="0" [value]="conteoBilletes().b20" (input)="onBilleteInput('b20', $any($event.target).value)" />
-              <button type="button" (click)="ajustarBillete('b20', 1)">+</button>
-            </div>
-          </div>
-
-          <div class="denom-item">
-            <span class="denom-lbl">Bs. 10</span>
-            <div class="stepper-wrap">
-              <button type="button" (click)="ajustarBillete('b10', -1)">-</button>
-              <input type="number" min="0" [value]="conteoBilletes().b10" (input)="onBilleteInput('b10', $any($event.target).value)" />
-              <button type="button" (click)="ajustarBillete('b10', 1)">+</button>
-            </div>
-          </div>
-
-          <!-- Monedas -->
-          <div class="denom-item">
-            <span class="denom-lbl">Bs. 5 (Mon.)</span>
-            <div class="stepper-wrap">
-              <button type="button" (click)="ajustarBillete('m5', -1)">-</button>
-              <input type="number" min="0" [value]="conteoBilletes().m5" (input)="onBilleteInput('m5', $any($event.target).value)" />
-              <button type="button" (click)="ajustarBillete('m5', 1)">+</button>
-            </div>
-          </div>
-
-          <div class="denom-item">
-            <span class="denom-lbl">Bs. 2 (Mon.)</span>
-            <div class="stepper-wrap">
-              <button type="button" (click)="ajustarBillete('m2', -1)">-</button>
-              <input type="number" min="0" [value]="conteoBilletes().m2" (input)="onBilleteInput('m2', $any($event.target).value)" />
-              <button type="button" (click)="ajustarBillete('m2', 1)">+</button>
-            </div>
-          </div>
-
-          <div class="denom-item">
-            <span class="denom-lbl">Bs. 1 (Mon.)</span>
-            <div class="stepper-wrap">
-              <button type="button" (click)="ajustarBillete('m1', -1)">-</button>
-              <input type="number" min="0" [value]="conteoBilletes().m1" (input)="onBilleteInput('m1', $any($event.target).value)" />
-              <button type="button" (click)="ajustarBillete('m1', 1)">+</button>
-            </div>
-          </div>
-
-          <div class="denom-item">
-            <span class="denom-lbl">Bs. 0.50 (Mon.)</span>
-            <div class="stepper-wrap">
-              <button type="button" (click)="ajustarBillete('m05', -1)">-</button>
-              <input type="number" min="0" [value]="conteoBilletes().m05" (input)="onBilleteInput('m05', $any($event.target).value)" />
-              <button type="button" (click)="ajustarBillete('m05', 1)">+</button>
+              <button type="button" (click)="ajustarBillete(denominacion.clave, -1)" [disabled]="isCerrando() || conteoBilletes()[denominacion.clave] === 0" [attr.aria-label]="'Quitar una unidad de Bs. ' + denominacion.etiqueta">−</button>
+              <input type="number" min="0" max="100000" step="1" inputmode="numeric" [value]="conteoBilletes()[denominacion.clave]" (input)="onBilleteInput(denominacion.clave, $any($event.target).value)" [disabled]="isCerrando()" [attr.aria-label]="'Cantidad de ' + denominacion.tipo.toLowerCase() + 's de Bs. ' + denominacion.etiqueta" />
+              <button type="button" (click)="ajustarBillete(denominacion.clave, 1)" [disabled]="isCerrando()" [attr.aria-label]="'Añadir una unidad de Bs. ' + denominacion.etiqueta">+</button>
             </div>
           </div>
         </div>
 
         <div class="calc-total-bar">
-          <span>Total Sumado por Calculadora:</span>
+          <span>Total contado</span>
           <strong class="text-gold">Bs. {{ totalCalculadora() | number:'1.2-2' }}</strong>
         </div>
       </div>
@@ -794,23 +716,24 @@
         'faltante': diferenciaArqueo() < 0,
         'cuadrado': diferenciaArqueo() === 0
       }">
-        <span class="alert-title">Auditoría del Arqueo:</span>
+        <span class="alert-title">Resultado del conteo</span>
         <h3 *ngIf="diferenciaArqueo() === 0">
           <lucide-icon name="check-circle-2" class="icon-sm icon-success"></lucide-icon>
-          <span>Caja Cuadrada Exacta (Diferencia: Bs. 0.00)</span>
+          <span>Sin diferencia · Bs. 0.00</span>
         </h3>
         <h3 *ngIf="diferenciaArqueo() > 0">
           <lucide-icon name="banknote" class="icon-sm icon-gold"></lucide-icon>
-          <span>Sobrante en Gaveta: +Bs. {{ diferenciaArqueo() | number:'1.2-2' }}</span>
+          <span>Sobrante: Bs. {{ diferenciaArqueo() | number:'1.2-2' }}</span>
         </h3>
         <h3 *ngIf="diferenciaArqueo() < 0">
           <lucide-icon name="alert-circle" class="icon-sm icon-danger"></lucide-icon>
-          <span>Faltante en Gaveta: -Bs. {{ diferenciaAbsoluta() | number:'1.2-2' }}</span>
+          <span>Faltante: Bs. {{ diferenciaAbsoluta() | number:'1.2-2' }}</span>
         </h3>
         <p class="alert-desc">El cierre y su diferencia quedarán registrados para su consulta.</p>
       </div>
 
-      <div class="error-banner" *ngIf="cierreError()">
+      <p class="arqueo-empty" *ngIf="montoCierreFisico() === null && !cierreError()">El resultado aparecerá cuando registres el conteo.</p>
+      <div class="error-banner" role="alert" *ngIf="cierreError()">
         {{ cierreError() }}
       </div>
     </div>
@@ -818,72 +741,40 @@
     <div class="modal-footer">
       <button class="btn-secondary" (click)="cerrarCajaModal()" [disabled]="isCerrando()">Cancelar</button>
       <button class="btn-primary danger" (click)="confirmarCerrarCaja()" [disabled]="isCerrando() || montoCierreFisico() === null">
-        {{ isCerrando() ? 'Cerrando Turno...' : 'Confirmar y Cerrar Caja' }}
+        {{ isCerrando() ? 'Cerrando turno…' : 'Confirmar y cerrar caja' }}
       </button>
     </div>
   </div>
 
   <!-- Paso 2: Éxito de Cierre (Resumen de Auditoría) -->
-  <div *ngIf="cierreExitosoResult()">
-    <div class="modal-header">
-      <h2><lucide-icon name="check-circle-2" class="icon-lg icon-success"></lucide-icon> Turno de Caja Cerrado</h2>
-      <button class="close-x-btn" (click)="cerrarCajaModal()"><lucide-icon name="x" class="icon-md"></lucide-icon></button>
+  <div *ngIf="cierreExitosoResult() as cierre" class="cierre-result-layout">
+    <div class="modal-header cierre-result-header">
+      <div><span class="cierre-result-kicker">CIERRE DE TURNO</span><h2 id="arqueo-title">Arqueo registrado</h2><p>El turno de caja se cerró correctamente.</p></div>
+      <button type="button" class="close-x-btn" (click)="cerrarCajaModal()" aria-label="Cerrar resumen"><lucide-icon name="x" class="icon-md"></lucide-icon></button>
     </div>
 
-    <div class="modal-body success-summary">
-      <div class="success-icon"><lucide-icon name="check" class="icon-lg icon-success"></lucide-icon></div>
-      <p class="success-desc">El arqueo fue registrado. Puedes imprimir el comprobante interno para tu archivo:</p>
-
-      <div class="audit-details-table">
-        <div class="row">
-          <span>Cajero:</span>
-          <span class="val">{{ cierreExitosoResult().cajero }}</span>
-        </div>
-        <div class="row">
-          <span>Hora de Cierre:</span>
-          <span class="val">{{ cierreExitosoResult().cierre | date:'dd/MM/yyyy HH:mm':'-0400' }} · Bolivia</span>
-        </div>
-        <div class="row-divider"></div>
-        <div class="row">
-          <span>(+) Fondo Apertura:</span>
-          <span>Bs. {{ cierreExitosoResult().montoApertura | number:'1.2-2' }}</span>
-        </div>
-        <div class="row">
-          <span>(+) Ventas Efectivo:</span>
-          <span>Bs. {{ cierreExitosoResult().totalEfectivo | number:'1.2-2' }}</span>
-        </div>
-        <div class="row" *ngIf="cierreExitosoResult().totalEgresos > 0">
-          <span>(-) Salidas de Caja Chica:</span>
-          <span class="text-danger">-Bs. {{ cierreExitosoResult().totalEgresos | number:'1.2-2' }}</span>
-        </div>
-        <div class="row highlight">
-          <span>(=) Efectivo Esperado:</span>
-          <span>Bs. {{ cierreExitosoResult().balanceEsperado | number:'1.2-2' }}</span>
-        </div>
-        <div class="row highlight">
-          <span>(~) Efectivo Declarado:</span>
-          <span>Bs. {{ cierreExitosoResult().montoCierre | number:'1.2-2' }}</span>
-        </div>
-        <div class="row-divider"></div>
-        <div class="row discrepancy" [ngClass]="{
-          'sobrante': cierreExitosoResult().diferencia > 0,
-          'faltante': cierreExitosoResult().diferencia < 0,
-          'cuadrado': cierreExitosoResult().diferencia === 0
-        }">
-          <span>Resultado del Cuadre:</span>
-          <span class="val-diff">
-            {{ cierreExitosoResult().diferencia === 0 ? 'CAJA CUADRADA' : (cierreExitosoResult().diferencia > 0 ? '+Bs. ' + (cierreExitosoResult().diferencia | number:'1.2-2') : '-Bs. ' + (cierreExitosoResult().diferencia * -1 | number:'1.2-2')) }}
-          </span>
-        </div>
+    <div class="modal-body cierre-result-body">
+      <div class="cierre-resultado" [class.has-difference]="cierre.diferencia !== 0" role="status">
+        <span class="cierre-resultado-icon"><lucide-icon [name]="cierre.diferencia === 0 ? 'check-circle-2' : 'alert-circle'" class="icon-md"></lucide-icon></span>
+        <div><span>RESULTADO DEL ARQUEO</span><strong>{{ cierre.diferencia === 0 ? 'Caja sin diferencia' : (cierre.diferencia > 0 ? 'Sobrante registrado' : 'Faltante registrado') }}</strong><p>{{ cierre.diferencia === 0 ? 'El efectivo contado coincide con el saldo esperado.' : 'La diferencia quedó registrada para su revisión.' }}</p></div>
+        <strong class="cierre-diferencia">{{ cierre.diferencia > 0 ? '+' : (cierre.diferencia < 0 ? '−' : '') }}Bs. {{ (cierre.diferencia < 0 ? -cierre.diferencia : cierre.diferencia) | number:'1.2-2' }}</strong>
       </div>
+
+      <div class="cierre-meta"><div><span>RESPONSABLE DEL TURNO</span><strong>{{ cierre.cajero }}</strong></div><div><span>FECHA Y HORA DE CIERRE</span><strong>{{ cierre.cierre | date:'dd/MM/yyyy HH:mm':'-0400' }} · Bolivia</strong></div><div *ngIf="cierre.cerradoPor && cierre.cerradoPor !== cierre.cajero"><span>CERRADO POR</span><strong>{{ cierre.cerradoPor }}</strong></div></div>
+
+      <div class="cierre-detalle"><div class="cierre-detalle-heading"><div><span class="cierre-result-kicker">RESUMEN DEL EFECTIVO</span><h3>Detalle del turno</h3></div><lucide-icon name="wallet" class="icon-md"></lucide-icon></div>
+        <div class="cierre-line"><span>Fondo inicial</span><strong>Bs. {{ cierre.montoApertura | number:'1.2-2' }}</strong></div>
+        <div class="cierre-line"><span>Cobros en efectivo</span><strong>+ Bs. {{ cierre.totalEfectivo | number:'1.2-2' }}</strong></div>
+        <div class="cierre-line"><span>Salidas de efectivo</span><strong>− Bs. {{ cierre.totalEgresos | number:'1.2-2' }}</strong></div>
+        <div class="cierre-line cierre-total"><span>Efectivo esperado</span><strong>Bs. {{ cierre.balanceEsperado | number:'1.2-2' }}</strong></div>
+        <div class="cierre-line cierre-counted"><span>Efectivo contado</span><strong>Bs. {{ cierre.montoCierre | number:'1.2-2' }}</strong></div>
+      </div>
+      <p class="cierre-result-note"><lucide-icon name="file-text" class="icon-sm"></lucide-icon><span>Consulta o imprime el detalle para conservar un comprobante interno del cierre.</span></p>
     </div>
 
-    <div class="modal-footer">
-      <button class="btn-primary" (click)="abrirTicketZ(cierreExitosoResult())">
-        <lucide-icon name="printer" class="icon-sm"></lucide-icon>
-        <span>Ver detalle del cierre</span>
-      </button>
-      <button class="btn-secondary" (click)="cerrarCajaModal()">Cerrar</button>
+    <div class="modal-footer cierre-result-footer">
+      <button type="button" class="btn-secondary" (click)="cerrarCajaModal()">Cerrar</button>
+      <button type="button" class="btn-primary" (click)="abrirTicketZ(cierre)"><lucide-icon name="file-text" class="icon-sm"></lucide-icon><span>Ver detalle del cierre</span></button>
     </div>
   </div>
 

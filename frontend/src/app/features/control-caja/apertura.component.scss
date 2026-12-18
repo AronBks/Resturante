@@ -1,0 +1,40 @@
+.apertura-caja-card {
+  max-width: 650px;
+  padding: 32px;
+  border-color: #53432d;
+  background: linear-gradient(145deg, #211b15, #17130f);
+  .apertura-header { align-items: flex-start; gap: 16px; margin-bottom: 24px; }
+  .apertura-header .apertura-icon-halo { width: 52px; height: 52px; border-radius: 14px; border-color: #725b30; background: #302719; }
+  .apertura-eyebrow { display: block; margin-bottom: 7px; color: #d0b36e; font-size: .66rem; font-weight: 800; letter-spacing: .08em; }
+  .apertura-texts h2 { font-size: 1.55rem; }
+  .apertura-body { gap: 12px; }
+  .apertura-body .apertura-label { color: #eee4d6; font-size: .84rem; text-transform: none; letter-spacing: 0; }
+  .apertura-label span { color: #e7c55f; }
+  .apertura-helper { margin: -4px 0 3px; color: #b1a495; font-size: .8rem; line-height: 1.4; }
+  .apertura-body .input-apertura-wrap { min-height: 56px; border-radius: 10px; background: #100e0c; }
+  .input-apertura-wrap .input-apertura { min-width: 0; font-size: 1.15rem; appearance: textfield; -moz-appearance: textfield; }
+  .input-apertura::placeholder { color: #776d60; font-size: .95rem; font-weight: 500; }
+  .input-apertura::-webkit-inner-spin-button, .input-apertura::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .apertura-quick-label { color: #a99c89; font-size: .75rem; margin-top: 3px; }
+  .apertura-body .chips-fondos-rapidos { gap: 8px; }
+  .apertura-body .chips-fondos-rapidos .chip-monto { min-height: 42px; border-radius: 9px; padding: 8px 14px; }
+  .apertura-body .apertura-tip { display: flex; align-items: flex-start; gap: 10px; margin-top: 8px; padding: 13px 14px; border: 1px solid #554426; border-radius: 9px; background: #292115; color: #c8b99f; }
+  .apertura-tip lucide-icon { flex-shrink: 0; color: #d5b457; }
+  .apertura-body .btn-iniciar-turno { min-height: 50px; margin-top: 7px; }
+  :focus-visible { outline: 2px solid #efd076; outline-offset: 3px; }
+}
+
+.turno-anterior-aviso { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px; border: 1px solid #866333; border-radius: 11px; background: #302418; color: #f1c778; }
+.turno-anterior-aviso lucide-icon { flex-shrink: 0; }
+.turno-anterior-aviso strong { color: #f4d697; font-size: .9rem; }
+.turno-anterior-aviso p { margin: 5px 0 0; color: #d1bfa5; font-size: .82rem; line-height: 1.5; }
+.arqueo-turno-aviso { margin: 0; }
+
+@media (max-width: 600px) {
+  .apertura-caja-card { margin: 8px auto 24px; padding: 22px 18px; }
+  .apertura-caja-card .apertura-header { gap: 12px; }
+  .apertura-caja-card .apertura-header .apertura-icon-halo { width: 44px; height: 44px; }
+  .apertura-caja-card .apertura-texts h2 { font-size: 1.35rem; }
+  .apertura-caja-card .input-apertura-wrap .input-apertura { font-size: 16px; }
+  .turno-anterior-aviso { padding: 14px; }
+}

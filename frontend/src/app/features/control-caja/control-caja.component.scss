@@ -1296,6 +1296,53 @@
 
 
 /* ── Egresos List Card ── */
+.modal-egreso {
+  max-width: 550px;
+  max-height: min(90dvh, 850px);
+  border-radius: 16px;
+  border-color: #51412b;
+
+  .egreso-header { align-items: flex-start; padding: 24px; }
+  .egreso-heading { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+  .egreso-heading-icon { display: grid; place-items: center; flex: 0 0 46px; height: 46px; border: 1px solid #6d542b; border-radius: 12px; color: #eac65c; background: #302719; }
+  .egreso-eyebrow { display: block; margin: 1px 0 5px; color: #bca66f; font-size: .66rem; font-weight: 800; letter-spacing: .08em; }
+  .egreso-header h2 { font-size: 1.45rem; }
+  .egreso-header p { margin: 5px 0 0; color: #a99e91; font-size: .83rem; line-height: 1.4; }
+  .close-x-btn { min-width: 40px; min-height: 40px; display: grid; place-items: center; border-radius: 9px; }
+  .egreso-body { overflow-y: auto; padding: 20px 24px 24px; gap: 18px; }
+  .egreso-context { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; align-items: center; padding: 15px 16px; border: 1px solid #514126; border-radius: 11px; background: #241d14; }
+  .egreso-context span { color: #c7ad70; font-size: .67rem; font-weight: 800; letter-spacing: .06em; }
+  .egreso-context strong { grid-column: 2; grid-row: 1 / 3; color: #f0d278; font-size: 1.15rem; }
+  .egreso-context small, .input-group > small { color: #a99c8b; font-size: .75rem; }
+  .input-group label { color: #e5dacf; font-size: .82rem; }
+  .input-group label span { color: #e8bd53; }
+  .input-group label small { color: #a39787; font-weight: 400; margin-left: 5px; }
+  .input-group input { min-height: 46px; border-radius: 9px; }
+  .egreso-amount { display: flex; align-items: center; border: 1px solid #5a4932; border-radius: 9px; background: #100e0c; }
+  .egreso-amount:focus-within { border-color: #d4af37; }
+  .egreso-amount > span { padding-left: 15px; color: #d4ba7c; font-weight: 700; }
+  .egreso-amount input { flex: 1; min-width: 0; border: 0; background: transparent; box-shadow: none; font-size: 1.15rem; font-weight: 700; }
+  .egreso-amount input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
+  .egreso-amount input[type='number']::-webkit-inner-spin-button,
+  .egreso-amount input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .egreso-amount input:focus-visible { outline: none; box-shadow: none; }
+  .egreso-note, .egreso-warning { display: flex; align-items: flex-start; gap: 9px; padding: 12px; border-radius: 9px; color: #c9ba9e; background: #262015; font-size: .78rem; line-height: 1.4; }
+  .egreso-note lucide-icon { flex-shrink: 0; color: #d3b45d; }
+  .egreso-warning { color: #f3c497; background: #352117; }
+  .egreso-footer { padding: 16px 24px; }
+  .egreso-footer button { min-height: 44px; }
+  :focus-visible { outline: 2px solid #e8c55e; outline-offset: 2px; }
+}
+
+@media (max-width: 600px) {
+  .modal-egreso { width: calc(100% - 24px); max-height: 92dvh; }
+  .modal-egreso .egreso-header { padding: 19px 17px; }
+  .modal-egreso .egreso-body { padding: 17px; }
+  .modal-egreso .egreso-footer { padding: 14px 17px; }
+  .modal-egreso .egreso-footer .btn-primary { flex: 1; }
+  .modal-egreso .input-group input { font-size: 16px; }
+}
+
 .egresos-card {
   margin-top: 20px;
   padding: 20px 24px;

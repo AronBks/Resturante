@@ -398,7 +398,7 @@ export class CajaService {
    * Abre un nuevo turno de caja declarando el fondo inicial de sencillo.
    */
   async abrirCaja(usuarioId: string, montoApertura: number) {
-    if (!Number.isFinite(montoApertura) || montoApertura < 0) throw new BadRequestException('El fondo inicial debe ser un monto válido y no negativo.');
+    if (!Number.isFinite(montoApertura) || montoApertura < 0 || montoApertura > 99999999.99 || new Prisma.Decimal(montoApertura).decimalPlaces() > 2) throw new BadRequestException('El fondo inicial debe ser un monto válido, no negativo y con hasta dos decimales.');
     return this.prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'caja-operaciones'}))`;
     const cajaExistente = await tx.caja.findFirst({

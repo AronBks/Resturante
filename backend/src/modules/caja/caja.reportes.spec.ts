@@ -5,6 +5,7 @@ describe('Reportes de caja', () => {
     const tx = { $executeRaw: jest.fn(), caja: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'c1', montoApertura: 0, usuario: { nombre: 'Ana' }, estado: 'ABIERTA' }) }, usuario: { findUnique: jest.fn().mockResolvedValue({ nombre: 'Ana', rol: 'CAJERO' }) }, auditoriaEvento: { create: jest.fn() } };
     const servicio = new CajaService({ $transaction: jest.fn(fn => fn(tx)) } as any, {} as any, {} as any, {} as any, {} as any, {} as any);
     await expect(servicio.abrirCaja('cajero', undefined as any)).rejects.toThrow();
+    await expect(servicio.abrirCaja('cajero', 1.001)).rejects.toThrow();
     await expect(servicio.abrirCaja('cajero', 0)).resolves.toEqual(expect.objectContaining({ montoApertura: 0 }));
   });
   it('consulta fechas de Bolivia y suma los cobros por método', async () => {

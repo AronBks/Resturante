@@ -10,6 +10,21 @@ import { Subscription } from 'rxjs';
 import { LucideAngularModule } from 'lucide-angular';
 import { ActivatedRoute } from '@angular/router';
 
+export function turnoDeDiaAnterior(apertura: string | Date | null | undefined, ahora = new Date()): boolean {
+  if (!apertura) return false;
+  const fecha = new Date(apertura);
+  if (!Number.isFinite(fecha.getTime()) || !Number.isFinite(ahora.getTime())) return false;
+  const formato = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz', year: 'numeric', month: '2-digit', day: '2-digit' });
+  return formato.format(fecha) < formato.format(ahora);
+}
+
+/** Conserva el texto mientras se edita; solo acepta importes completos sin separadores de miles. */
+export function interpretarMonto(texto: string): number | null {
+  if (!/^(?:\d{1,8}(?:[.,]\d{1,2})?|[.,]\d{1,2})$/.test(texto)) return null;
+  const monto = Number(texto.replace(',', '.'));
+  return Number.isFinite(monto) && monto <= 99999999.99 ? monto : null;
+}
+
 export interface EgresoCaja {
   id: string;
   monto: number;
@@ -42,7 +57,7 @@ export interface CierreHistorico {
   standalone: true,
   imports: [CommonModule, FormsModule, ComprobanteComponent, LucideAngularModule],
   templateUrl: './control-caja.component.html',
-  styleUrls: ['./control-caja.component.scss']
+  styleUrls: ['./control-caja.component.scss', './arqueo.component.scss', './apertura.component.scss']
 })
 export class ControlCajaComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
@@ -105,12 +120,14 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
 
   // ── Apertura de Turno ──
   montoAperturaInput = signal<number | null>(null);
+  montoAperturaTexto = signal('');
   isAbriendoCaja = signal(false);
   aperturaError = signal('');
 
   // ── Salidas de Efectivo (Egresos de Caja Chica) ──
   egresoModalOpen = signal(false);
   egresoMonto = signal<number | null>(null);
+  egresoMontoTexto = signal('');
   egresoMotivo = signal<string>('');
   egresoAutoriza = signal<string>('');
   isRegistrandoEgreso = signal(false);
@@ -119,12 +136,22 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   // ── Arqueo & Cierre de Caja ──
   cerrarCajaModalOpen = signal(false);
   montoCierreFisico = signal<number | null>(null);
+  montoCierreTexto = signal('');
   isCerrando = signal(false);
   cierreError = signal('');
   cierreExitosoResult = signal<any | null>(null);
 
   // Modo de conteo de arqueo
   modoConteo = signal<'directo' | 'calculadora'>('directo');
+  private denominacionesInvalidas = new Set<string>();
+  readonly denominaciones: { clave: 'b200' | 'b100' | 'b50' | 'b20' | 'b10' | 'm5' | 'm2' | 'm1' | 'm05' | 'm02' | 'm01'; etiqueta: string; tipo: string }[] = [
+    { clave: 'b200', etiqueta: '200', tipo: 'Billete' }, { clave: 'b100', etiqueta: '100', tipo: 'Billete' },
+    { clave: 'b50', etiqueta: '50', tipo: 'Billete' }, { clave: 'b20', etiqueta: '20', tipo: 'Billete' },
+    { clave: 'b10', etiqueta: '10', tipo: 'Billete' }, { clave: 'm5', etiqueta: '5', tipo: 'Moneda' },
+    { clave: 'm2', etiqueta: '2', tipo: 'Moneda' }, { clave: 'm1', etiqueta: '1', tipo: 'Moneda' },
+    { clave: 'm05', etiqueta: '0,50', tipo: 'Moneda' },
+    { clave: 'm02', etiqueta: '0,20', tipo: 'Moneda' }, { clave: 'm01', etiqueta: '0,10', tipo: 'Moneda' },
+  ];
   conteoBilletes = signal({
     b200: 0,
     b100: 0,
@@ -135,6 +162,8 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
     m2: 0,
     m1: 0,
     m05: 0,
+    m02: 0,
+    m01: 0,
   });
 
   // Ticket de Cierre Z Imprimible
@@ -152,6 +181,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   // User Context
   currentUser = this.authService.currentUserSignal;
   isAdmin = computed(() => this.currentUser()?.rol === 'ADMIN');
+  turnoEsAnterior(): boolean { return turnoDeDiaAnterior(this.activeCaja()?.apertura); }
 
   // ── Computed Stats de Caja ──
   montoApertura = computed(() => this.activeCaja()?.montoApertura ?? 0);
@@ -170,7 +200,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   // Total acumulado por calculadora de billetes
   totalCalculadora = computed(() => {
     const c = this.conteoBilletes();
-    return (
+    return Math.round((
       c.b200 * 200 +
       c.b100 * 100 +
       c.b50 * 50 +
@@ -179,8 +209,8 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
       c.m5 * 5 +
       c.m2 * 2 +
       c.m1 * 1 +
-      c.m05 * 0.5
-    );
+      c.m05 * 0.5 + c.m02 * 0.2 + c.m01 * 0.1
+    ) * 100) / 100;
   });
 
   // Discrepancia calculada dinámicamente en el arqueo
@@ -447,12 +477,26 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   // ── Apertura de Turno ──
   seleccionarFondoRapido(monto: number) {
     this.montoAperturaInput.set(monto);
+    this.montoAperturaTexto.set(String(monto));
+    this.aperturaError.set('');
+  }
+
+  onMontoAperturaInput(texto: string): void {
+    this.montoAperturaTexto.set(texto);
+    this.montoAperturaInput.set(interpretarMonto(texto));
+    this.aperturaError.set(texto && interpretarMonto(texto) === null ? 'Ingresa el monto con hasta dos decimales, usando coma o punto.' : '');
+  }
+
+  onEgresoMontoInput(texto: string): void {
+    this.egresoMontoTexto.set(texto);
+    this.egresoMonto.set(interpretarMonto(texto));
+    this.egresoError.set(texto && interpretarMonto(texto) === null ? 'Ingresa el monto con hasta dos decimales, usando coma o punto.' : '');
   }
 
   abrirTurno() {
     const monto = this.montoAperturaInput();
-    if (monto === null || !Number.isFinite(monto) || monto < 0) {
-      this.aperturaError.set('Ingresa un monto de apertura válido.');
+    if (monto === null || !Number.isFinite(monto) || monto < 0 || monto > 99999999.99 || Math.abs(Math.round(monto * 100) - monto * 100) > 1e-7) {
+      this.aperturaError.set('Ingresa un fondo válido entre Bs. 0 y Bs. 99.999.999,99, con hasta dos decimales.');
       return;
     }
 
@@ -462,6 +506,8 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
     this.http.post<any>(`${this.baseUrl}/caja/abrir`, { montoApertura: monto }).subscribe({
       next: () => {
         this.isAbriendoCaja.set(false);
+        this.montoAperturaInput.set(null);
+        this.montoAperturaTexto.set('');
         this.cargarDatosCaja();
       },
       error: (err) => {
@@ -474,6 +520,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   // ── Salidas de Efectivo (Egresos) ──
   abrirEgresoModal() {
     this.egresoMonto.set(null);
+    this.egresoMontoTexto.set('');
     this.egresoMotivo.set('');
     this.egresoAutoriza.set('');
     this.egresoError.set('');
@@ -491,8 +538,8 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
     const motivo = this.egresoMotivo().trim();
     const autoriza = this.egresoAutoriza().trim();
 
-    if (!monto || monto <= 0) {
-      this.egresoError.set('Ingresa un monto válido mayor a Bs. 0.');
+    if (!monto || !Number.isFinite(monto) || monto <= 0 || monto > 99999999.99 || Math.abs(Math.round(monto * 100) - monto * 100) > 1e-7) {
+      this.egresoError.set('Ingresa un monto válido mayor a Bs. 0, con hasta dos decimales.');
       return;
     }
 
@@ -521,6 +568,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   abrirCerrarCajaModal() {
     if (!this.activeCaja() || this.activeCaja().estado === 'CERRADA') return;
     this.montoCierreFisico.set(null);
+    this.montoCierreTexto.set('');
     this.cierreError.set('');
     this.cierreExitosoResult.set(null);
     this.modoConteo.set('directo');
@@ -529,34 +577,50 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
   }
 
   setModoConteo(modo: 'directo' | 'calculadora') {
+    if (modo === this.modoConteo()) return;
     this.modoConteo.set(modo);
-    if (modo === 'calculadora') {
-      this.montoCierreFisico.set(this.totalCalculadora());
-    }
+    this.montoCierreFisico.set(null);
+    this.montoCierreTexto.set('');
+    this.limpiarCalculadora();
+    this.cierreError.set('');
   }
 
   onMontoCierreInput(value: string) {
-    this.montoCierreFisico.set(value.trim() === '' ? null : Number(value));
+    this.montoCierreTexto.set(value);
+    const monto = interpretarMonto(value);
+    this.montoCierreFisico.set(monto);
+    this.cierreError.set(value && monto === null ? 'Ingresa el monto con hasta dos decimales, usando coma o punto.' : '');
   }
 
   onBilleteInput(denom: keyof ReturnType<typeof this.conteoBilletes>, value: any) {
-    const count = parseInt(value, 10) || 0;
+    const count = Number(value);
+    if (String(value).trim() === '' || !Number.isSafeInteger(count) || count < 0 || count > 100000) {
+      this.denominacionesInvalidas.add(denom);
+      this.montoCierreFisico.set(null);
+      this.cierreError.set('Ingresa cantidades enteras entre 0 y 100.000.');
+      return;
+    }
+    this.denominacionesInvalidas.delete(denom);
     this.conteoBilletes.update((prev) => ({
       ...prev,
       [denom]: Math.max(0, count),
     }));
-    this.montoCierreFisico.set(this.totalCalculadora());
+    this.montoCierreFisico.set(this.denominacionesInvalidas.size ? null : this.totalCalculadora());
+    this.cierreError.set(this.denominacionesInvalidas.size ? 'Revisa las cantidades indicadas.' : '');
   }
 
   ajustarBillete(denom: keyof ReturnType<typeof this.conteoBilletes>, delta: number) {
+    this.denominacionesInvalidas.delete(denom);
     this.conteoBilletes.update((prev) => ({
       ...prev,
-      [denom]: Math.max(0, prev[denom] + delta),
+      [denom]: Math.max(0, Math.min(100000, prev[denom] + delta)),
     }));
-    this.montoCierreFisico.set(this.totalCalculadora());
+    this.montoCierreFisico.set(this.denominacionesInvalidas.size ? null : this.totalCalculadora());
+    this.cierreError.set(this.denominacionesInvalidas.size ? 'Revisa las cantidades indicadas.' : '');
   }
 
   limpiarCalculadora() {
+    this.denominacionesInvalidas.clear();
     this.conteoBilletes.set({
       b200: 0,
       b100: 0,
@@ -567,7 +631,11 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
       m2: 0,
       m1: 0,
       m05: 0,
+      m02: 0,
+      m01: 0,
     });
+    if (this.modoConteo() === 'calculadora') this.montoCierreFisico.set(null);
+    this.cierreError.set('');
   }
 
   cerrarCajaModal() {
@@ -579,7 +647,7 @@ export class ControlCajaComponent implements OnInit, OnDestroy {
 
   confirmarCerrarCaja() {
     if (!this.activeCaja()) return;
-    if (this.montoCierreFisico() === null || !Number.isFinite(this.montoCierreFisico()) || this.montoCierreFisico()! < 0) {
+    if (this.montoCierreFisico() === null || !Number.isFinite(this.montoCierreFisico()) || this.montoCierreFisico()! < 0 || this.montoCierreFisico()! > 99999999.99 || Math.abs(Math.round(this.montoCierreFisico()! * 100) - this.montoCierreFisico()! * 100) > 1e-7) {
       this.cierreError.set('Ingresa el efectivo contado, incluido cero si la gaveta está vacía.');
       return;
     }
