@@ -12,6 +12,8 @@ import {
   computed,
   ViewChild,
   ElementRef,
+  NgZone,
+  OnDestroy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -34,6 +36,27 @@ import { CarritoService } from '../../services/carrito.service';
 import { SocketPublicoService } from '../../services/socket-publico.service';
 import { LucideAngularModule } from 'lucide-angular';
 
+interface ResultadoVoz {
+  readonly isFinal: boolean;
+  readonly [index: number]: { readonly transcript: string };
+}
+interface EventoResultadoVoz {
+  readonly resultIndex: number;
+  readonly results: { readonly length: number; readonly [index: number]: ResultadoVoz };
+}
+interface ReconocimientoVoz {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((evento: EventoResultadoVoz) => void) | null;
+  onerror: ((evento: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+type ConstructorVoz = new () => ReconocimientoVoz;
+
 @Component({
   selector: 'client-ia-comanda',
   standalone: true,
@@ -41,13 +64,19 @@ import { LucideAngularModule } from 'lucide-angular';
   templateUrl: './ia-comanda.component.html',
   styleUrls: ['./ia-comanda.component.scss'],
 })
-export class IaComandaComponent implements OnInit, AfterViewChecked {
+export class IaComandaComponent implements OnInit, AfterViewChecked, OnDestroy {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   tukuyIaService = inject(TukuyIaService);
   cartaService = inject(CartaPublicaService);
   carritoService = inject(CarritoService);
   private socketPublico = inject(SocketPublicoService);
+  private zona = inject(NgZone);
+  private reconocimiento: ReconocimientoVoz | null = null;
+  private temporizadorVoz: ReturnType<typeof setTimeout> | null = null;
+  private vozBase = '';
+  private vozFinal = '';
+  private temporizadorAviso: ReturnType<typeof setTimeout> | null = null;
 
   @ViewChild('chatContainer') chatContainer!: ElementRef<HTMLDivElement>;
   @ViewChild('inputRef') inputRef!: ElementRef<HTMLInputElement>;
@@ -61,7 +90,12 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
   cargando = signal<boolean>(false);
   marchando = signal<boolean>(false);
   inputTexto = signal<string>('');
+  escuchando = signal(false);
+  vozTemporal = signal('');
+  avisoVoz = signal('');
+  accionChat = signal<{ mensajeId: string; tipo: 'cuenta' | 'mesero' } | null>(null);
   toastMensaje = signal<string>('');
+  toastAdvertencia = signal(false);
   iaDesconectada = signal<boolean>(false);
   modoLocalActivo = signal<boolean>(false);
   llamandoMesero = signal<boolean>(false);
@@ -167,6 +201,120 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
 
   private shouldScroll = false;
 
+  mostrarAviso(mensaje: string, duracion = 5000, advertencia = false): void {
+    if (this.temporizadorAviso !== null) clearTimeout(this.temporizadorAviso);
+    this.toastAdvertencia.set(advertencia || mensaje.includes('⚠️'));
+    this.toastMensaje.set(mensaje);
+    this.temporizadorAviso = setTimeout(() => this.cerrarAviso(), duracion);
+  }
+
+  cerrarAviso(): void {
+    if (this.temporizadorAviso !== null) clearTimeout(this.temporizadorAviso);
+    this.temporizadorAviso = null;
+    this.toastMensaje.set('');
+  }
+
+  private constructorVoz(): ConstructorVoz | undefined {
+    if (typeof window === 'undefined') return undefined;
+    const navegador = window as unknown as { SpeechRecognition?: ConstructorVoz; webkitSpeechRecognition?: ConstructorVoz };
+    return navegador.SpeechRecognition || navegador.webkitSpeechRecognition;
+  }
+
+  private limpiarTemporizadorVoz(): void {
+    if (this.temporizadorVoz !== null) clearTimeout(this.temporizadorVoz);
+    this.temporizadorVoz = null;
+  }
+
+  private cancelarReconocimiento(reconocimiento: ReconocimientoVoz): void {
+    if (this.reconocimiento !== reconocimiento) return;
+    this.reconocimiento = null;
+    this.limpiarTemporizadorVoz();
+    this.escuchando.set(false);
+    this.vozTemporal.set('');
+    try { reconocimiento.abort(); } catch { /* El navegador ya terminó la sesión. */ }
+  }
+
+  alternarVoz(): void {
+    if (this.reconocimiento) {
+      try { this.reconocimiento.stop(); } catch {
+        this.cancelarReconocimiento(this.reconocimiento);
+        this.avisoVoz.set('No se pudo terminar el dictado. Puedes intentarlo otra vez o escribir.');
+      }
+      return;
+    }
+    const Constructor = this.constructorVoz();
+    if (!Constructor) {
+      this.avisoVoz.set('Este navegador no admite el dictado. Puedes escribir tu mensaje o probar otro navegador.');
+      return;
+    }
+    const reconocimiento = new Constructor();
+    this.reconocimiento = reconocimiento;
+    this.vozBase = this.inputTexto().trim();
+    this.vozFinal = '';
+    this.vozTemporal.set('');
+    this.avisoVoz.set('');
+    reconocimiento.lang = 'es-BO';
+    reconocimiento.continuous = false;
+    reconocimiento.interimResults = true;
+    reconocimiento.onresult = (evento) => this.zona.run(() => {
+      if (this.reconocimiento !== reconocimiento) return;
+      let temporal = '';
+      for (let i = evento.resultIndex; i < evento.results.length; i++) {
+        const resultado = evento.results[i];
+        const texto = resultado[0]?.transcript?.trim();
+        if (!texto) continue;
+        if (resultado.isFinal) this.vozFinal = [this.vozFinal, texto].filter(Boolean).join(' ');
+        else temporal = [temporal, texto].filter(Boolean).join(' ');
+      }
+      this.inputTexto.set([this.vozBase, this.vozFinal].filter(Boolean).join(' '));
+      this.vozTemporal.set(temporal);
+    });
+    reconocimiento.onerror = (evento) => this.zona.run(() => {
+      if (this.reconocimiento !== reconocimiento) return;
+      const mensajes: Record<string, string> = {
+        'not-allowed': 'No se pudo usar el micrófono. Revisa el permiso en tu navegador.',
+        'service-not-allowed': 'El navegador no permite el dictado en este dispositivo.',
+        'audio-capture': 'No se encontró un micrófono disponible.',
+        'network': typeof navigator !== 'undefined' && !navigator.onLine
+          ? 'Tu dispositivo parece estar sin conexión. Revisa internet e inténtalo otra vez; también puedes escribir.'
+          : 'El servicio de voz del navegador no respondió. Comprueba tu conexión o prueba en Chrome; también puedes escribir.',
+        'no-speech': 'No escuchamos tu mensaje. Acércate al micrófono e inténtalo de nuevo.',
+      };
+      if (evento.error !== 'aborted') this.avisoVoz.set(mensajes[evento.error] || 'No se pudo completar el dictado. Puedes intentarlo otra vez o escribir.');
+      this.cancelarReconocimiento(reconocimiento);
+    });
+    reconocimiento.onend = () => this.zona.run(() => {
+      if (this.reconocimiento !== reconocimiento) return;
+      this.reconocimiento = null;
+      this.limpiarTemporizadorVoz();
+      this.escuchando.set(false);
+      this.vozTemporal.set('');
+      if (this.vozFinal && !this.avisoVoz()) this.avisoVoz.set('Revisa el texto antes de enviarlo.');
+      else if (!this.vozFinal && !this.avisoVoz()) this.avisoVoz.set('No se reconoció ningún mensaje. Puedes intentarlo otra vez o escribir.');
+    });
+    try {
+      this.escuchando.set(true);
+      reconocimiento.start();
+      if (this.reconocimiento === reconocimiento) {
+        this.temporizadorVoz = setTimeout(() => this.zona.run(() => {
+          if (this.reconocimiento !== reconocimiento) return;
+          this.cancelarReconocimiento(reconocimiento);
+          this.avisoVoz.set('El dictado tardó demasiado. Inténtalo otra vez o escribe tu mensaje.');
+        }), 30000);
+      }
+    } catch {
+      this.reconocimiento = null;
+      this.escuchando.set(false);
+      this.avisoVoz.set('No se pudo iniciar el micrófono. Inténtalo de nuevo o escribe tu mensaje.');
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.cerrarAviso();
+    const reconocimiento = this.reconocimiento;
+    if (reconocimiento) this.cancelarReconocimiento(reconocimiento);
+  }
+
   ngOnInit(): void {
     // 1. Cargar el menú oficial si aún no está en memoria
     if (this.cartaService.categorias().length === 0) {
@@ -224,11 +372,11 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
             if (item.platoId === stockEvt.platoId && stockEvt.stockActual !== null && stockEvt.stockActual !== undefined) {
               if (stockEvt.stockActual <= 0) {
                 huboAjuste = true;
-                this.toastMensaje.set(`⚠️ El plato "${item.nombre}" se acaba de agotar en cocina.`);
+                this.mostrarAviso(`"${item.nombre}" se agotó y se retiró de tu comanda.`, 7000, true);
                 return null;
               } else if (item.cantidad > stockEvt.stockActual) {
                 huboAjuste = true;
-                this.toastMensaje.set(`⚠️ Ajuste: solo quedan ${stockEvt.stockActual} porciones de "${item.nombre}".`);
+                this.mostrarAviso(`La cantidad de "${item.nombre}" se ajustó a ${stockEvt.stockActual} disponible(s).`, 7000, true);
                 return { ...item, cantidad: stockEvt.stockActual };
               }
             }
@@ -367,8 +515,10 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
    * y sincroniza la comanda real del restaurante en vivo.
    */
   enviarMensaje(textoCustom?: string): void {
+    if (this.escuchando()) return;
     const texto = (textoCustom || this.inputTexto()).trim();
     if (!texto || this.cargando() || this.marchando()) return;
+    this.avisoVoz.set('');
 
     // 1. Agregar mensaje del cliente a la conversación
     const msgCliente: MensajeChat = {
@@ -402,6 +552,22 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
     this.mensajes.update((lista) => [...lista, msgCliente]);
     this.guardarEnSesion();
     this.inputTexto.set('');
+    this.accionChat.set(null);
+    const intencionServicio = this.detectarConsultaServicio(texto);
+    if (intencionServicio) {
+      const id = `servicio-${Date.now()}`;
+      const tienePendientes = this.comandaItems().length > 0;
+      const respuesta = intencionServicio === 'cuenta'
+        ? (tienePendientes
+          ? 'Tienes productos pendientes de enviar a cocina. Revísalos en tu comanda antes de pedir la cuenta. Cuando estés listo, usa el botón para solicitarla.'
+          : 'Para solicitar o revisar tu cuenta, toca el botón de abajo. La solicitud se enviará al personal desde esa pantalla.')
+        : 'Si necesitas atención en tu mesa, puedes avisar al mesero con el botón de abajo.';
+      this.mensajes.update((lista) => [...lista, { id, emisor: 'tukuy-ia', texto: respuesta, timestamp: new Date() }]);
+      this.accionChat.set({ mensajeId: id, tipo: intencionServicio });
+      this.guardarEnSesion();
+      this.shouldScroll = true;
+      return;
+    }
     this.cargando.set(true);
     this.shouldScroll = true;
 
@@ -499,6 +665,13 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
     });
   }
 
+  private detectarConsultaServicio(texto: string): 'cuenta' | 'mesero' | null {
+    const normal = texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/\b(cuenta|precuenta|pre cuenta)\b/.test(normal) && /\b(pedir|pido|quiero|quisiera|trae|traiga|traer|solicitar|solicito|dame|dar|ver|revisar|donde|esta|llega|llegara|pagar|pago|como|cuando|entregan)\b/.test(normal)) return 'cuenta';
+    if (/\b(mesero|mesera|personal|camarero|camarera)\b/.test(normal) && /\b(llama|llamar|llamame|llamen|necesito|avisa|avisar|avisame|viene|venir|vendr[aá]|acerc|ayuda|atender|atiend|donde|cuando)\w*\b/.test(normal)) return 'mesero';
+    return null;
+  }
+
   llamarMeseroDesdeChat(): void {
     if (this.llamandoMesero() || this.meseroLlamado()) return;
     this.llamandoMesero.set(true);
@@ -506,19 +679,17 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
     this.carritoService
       .llamarMesero(
         this.mesaId(),
-        'Asistencia solicitada desde chat (Asistente IA sin conexión)',
+        'Asistencia solicitada desde el chat',
       )
       .subscribe({
         next: () => {
           this.llamandoMesero.set(false);
           this.meseroLlamado.set(true);
-          this.toastMensaje.set('Tu mesero ya fue notificado y se dirige a tu mesa.');
-          setTimeout(() => this.toastMensaje.set(''), 3000);
+          this.mostrarAviso('Avisamos al personal de tu mesa.', 5000);
         },
         error: () => {
           this.llamandoMesero.set(false);
-          this.toastMensaje.set('Tu mesero fue notificado en el panel del salón.');
-          setTimeout(() => this.toastMensaje.set(''), 3000);
+          this.mostrarAviso('No se pudo avisar al personal. Inténtalo otra vez o solicita ayuda directamente.', 7000, true);
         },
       });
   }
@@ -699,8 +870,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
     const platoReal = this.cartaService.categorias().flatMap((c) => c.platos).find((p) => p.id === item.platoId);
     if (delta > 0 && platoReal?.controlarStock && platoReal.stockActual !== null && platoReal.stockActual !== undefined) {
       if (item.cantidad >= platoReal.stockActual) {
-        this.toastMensaje.set(`⚠️ Solo quedan ${platoReal.stockActual} porciones disponibles de "${item.nombre}".`);
-        setTimeout(() => this.toastMensaje.set(''), 2600);
+        this.mostrarAviso(`⚠️ Solo quedan ${platoReal.stockActual} porciones disponibles de "${item.nombre}".`, 2600);
         return;
       }
     }
@@ -822,17 +992,14 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
     if (event) event.stopPropagation();
 
     if (this.isFueraDeHorario(plato)) {
-      this.toastMensaje.set(
-        `"${plato.nombre}" se sirve únicamente en su horario de ${this.getTextoHorarioPlato(plato)}.`,
-      );
-      setTimeout(() => this.toastMensaje.set(''), 3000);
+      this.mostrarAviso(
+        `"${plato.nombre}" se sirve únicamente en su horario de ${this.getTextoHorarioPlato(plato)}.`, 3000);
       return;
     }
 
     if (plato.controlarStock && plato.stockActual !== null && plato.stockActual !== undefined) {
       if (plato.stockActual <= 0) {
-        this.toastMensaje.set(`⚠️ El plato "${plato.nombre}" se encuentra agotado en cocina.`);
-        setTimeout(() => this.toastMensaje.set(''), 2600);
+        this.mostrarAviso(`"${plato.nombre}" está agotado en este momento.`, 5000, true);
         return;
       }
     }
@@ -872,14 +1039,12 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
     });
 
     if (excede) {
-      this.toastMensaje.set(`⚠️ Solo quedan ${plato.stockActual} porciones disponibles de "${plato.nombre}".`);
-      setTimeout(() => this.toastMensaje.set(''), 2600);
+      this.mostrarAviso(`⚠️ Solo quedan ${plato.stockActual} porciones disponibles de "${plato.nombre}".`, 2600);
       return;
     }
 
     this.guardarEnSesion();
-    this.toastMensaje.set(`¡${nombre} agregado a su comanda!`);
-    setTimeout(() => this.toastMensaje.set(''), 2600);
+    this.mostrarAviso(`¡${nombre} agregado a su comanda!`, 2600);
   }
 
   isAgotado(plato: PlatoPublico): boolean {
@@ -1020,8 +1185,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
       plato.stockActual !== undefined &&
       enComanda + nueva > plato.stockActual
     ) {
-      this.toastMensaje.set(`Solo quedan ${plato.stockActual} porciones disponibles de "${plato.nombre}".`);
-      setTimeout(() => this.toastMensaje.set(''), 2600);
+      this.mostrarAviso(`Solo quedan ${plato.stockActual} porciones disponibles de "${plato.nombre}".`, 2600);
       return;
     }
     this.cantidadDetalle.set(nueva);
@@ -1097,8 +1261,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
       plato.stockActual !== undefined &&
       totalActualPlato + cantAgregar > plato.stockActual
     ) {
-      this.toastMensaje.set(`Solo quedan ${plato.stockActual} porciones disponibles de "${plato.nombre}".`);
-      setTimeout(() => this.toastMensaje.set(''), 2600);
+      this.mostrarAviso(`Solo quedan ${plato.stockActual} porciones disponibles de "${plato.nombre}".`, 2600);
       return;
     }
 
@@ -1129,8 +1292,7 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
 
     this.guardarEnSesion();
     this.cerrarDetallePlato();
-    this.toastMensaje.set(`${cantAgregar}x ${nombre} agregado a tu comanda`);
-    setTimeout(() => this.toastMensaje.set(''), 2400);
+    this.mostrarAviso(`${cantAgregar}x ${nombre} agregado a tu comanda`, 2400);
   }
 
   consultarDesdeDetalle(): void {
@@ -1426,9 +1588,6 @@ export class IaComandaComponent implements OnInit, AfterViewChecked {
 
   irAPagar(): void {
     const mesa = this.mesaBackend();
-    this.carritoService.solicitarCuenta(mesa).subscribe({
-      next: () => console.log('Cuenta solicitada desde Tukuy IA para mesa', mesa),
-    });
     this.router.navigate(['/cierre-cuenta'], {
       queryParams: { mesa },
     });

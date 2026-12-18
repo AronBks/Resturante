@@ -855,6 +855,27 @@
   border-top: 1px solid rgba(212, 175, 55, 0.2);
   flex-shrink: 0;
 
+  .voice-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 5px 9px;
+    color: #d4c4a9;
+    font-size: 0.78rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .voice-status.listening { color: #f0d078; }
+  .voice-dot {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 8px;
+    border-radius: 50%;
+    background: #efb74a;
+    box-shadow: 0 0 0 4px rgba(239, 183, 74, 0.14);
+  }
+
   .input-container {
     display: flex;
     align-items: center;
@@ -872,6 +893,7 @@
 
     .input-chat {
       flex: 1;
+      min-width: 0;
       background: transparent;
       border: none;
       color: #f3ebe2;
@@ -887,6 +909,22 @@
         opacity: 0.5;
         cursor: not-allowed;
       }
+    }
+
+    .btn-voice {
+      width: 42px;
+      height: 42px;
+      flex: 0 0 42px;
+      display: grid;
+      place-items: center;
+      color: #e7c969;
+      background: rgba(212, 175, 55, 0.09);
+      border: 1px solid rgba(212, 175, 55, 0.26);
+      border-radius: 50%;
+      cursor: pointer;
+      &.is-listening { color: #fff0d0; background: #793128; border-color: #db7663; }
+      &:disabled { opacity: 0.45; cursor: not-allowed; }
+      &:focus-visible { outline: 2px solid #f5d471; outline-offset: 2px; }
     }
 
     .btn-send {
@@ -1506,6 +1544,30 @@
 // TOAST FLOTANTE DE NOTIFICACIÓN
 // ─────────────────────────────────────────────
 
+.chat-service-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 42px;
+    padding: 8px 13px;
+    border: 1px solid #9b7c31;
+    border-radius: 10px;
+    background: #302719;
+    color: #f3d46d;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    &:disabled { opacity: .65; cursor: default; }
+    &:focus-visible { outline: 2px solid #f3d46d; outline-offset: 2px; }
+  }
+}
+
 .floating-toast {
   position: absolute;
   top: 74px;
@@ -1520,7 +1582,15 @@
   border-radius: 20px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
   z-index: 50;
-  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  &.warning { background: #302414; border-color: #d8ad4c; color: #f1d79a; }
+  > lucide-icon { flex-shrink: 0; }
+  button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 8px; display: grid; place-items: center; }
+  button:focus-visible { outline: 2px solid currentColor; border-radius: 6px; }
 }
 
 // ─────────────────────────────────────────────

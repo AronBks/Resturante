@@ -68,6 +68,18 @@
                 <span>Tukuy IA</span>
               </div>
               <div class="msg-text" [innerHTML]="formatearTexto(msg.texto)"></div>
+              @if (accionChat()?.mensajeId === msg.id) {
+                <div class="chat-service-actions">
+                  @if (accionChat()?.tipo === 'cuenta') {
+                    @if (comandaItems().length > 0) {
+                      <button type="button" (click)="toggleDrawerComanda()"><lucide-icon name="receipt" [size]="15"></lucide-icon> Revisar comanda</button>
+                    }
+                    <button type="button" (click)="irAPagar()"><lucide-icon name="receipt" [size]="15"></lucide-icon> Ir a la cuenta</button>
+                  } @else {
+                    <button type="button" (click)="llamarMeseroDesdeChat()" [disabled]="llamandoMesero() || meseroLlamado()"><lucide-icon name="concierge-bell" [size]="15"></lucide-icon> {{ llamandoMesero() ? 'Enviando aviso…' : (meseroLlamado() ? 'Aviso enviado' : 'Avisar al mesero') }}</button>
+                  }
+                </div>
+              }
 
               <!-- Acciones tras confirmación de pago: Opciones claras para el comensal a su propio ritmo -->
               @if (msg.id?.startsWith('pago-') || msg.texto.includes('ha sido cancelada con éxito')) {
@@ -315,6 +327,14 @@
 
     <!-- ── Input Bar (Siempre disponible para consultas o nuevas rondas) ── -->
     <footer class="chat-input-bar">
+      @if (escuchando()) {
+        <div class="voice-status listening" role="status" aria-live="polite">
+          <span class="voice-dot" aria-hidden="true"></span>
+          <span>{{ vozTemporal() || 'Escuchando… toca el botón para terminar.' }}</span>
+        </div>
+      } @else if (avisoVoz()) {
+        <div class="voice-status" role="status" aria-live="polite">{{ avisoVoz() }}</div>
+      }
       <div class="input-container">
         <input
           #inputRef
@@ -326,15 +346,24 @@
           (ngModelChange)="inputTexto.set($event)"
           (keydown.enter)="enviarMensaje()"
           [disabled]="cargando() || marchando()"
+          [readOnly]="escuchando()"
+          aria-label="Escribe tu pedido o consulta"
           autocomplete="off"
         />
+
+        <button type="button" class="btn-voice" [class.is-listening]="escuchando()"
+          (click)="alternarVoz()" [disabled]="cargando() || marchando()"
+          [attr.aria-label]="escuchando() ? 'Terminar dictado' : 'Dictar mensaje'"
+          [attr.aria-pressed]="escuchando()" [title]="escuchando() ? 'Terminar dictado' : 'Dictar mensaje'">
+          <lucide-icon [name]="escuchando() ? 'square' : 'mic'" [size]="18"></lucide-icon>
+        </button>
 
         <button
           type="button"
           class="btn-send"
           id="btn-enviar-mensaje"
           (click)="enviarMensaje()"
-          [disabled]="!inputTexto().trim() || cargando() || marchando()"
+          [disabled]="!inputTexto().trim() || cargando() || marchando() || escuchando()"
           aria-label="Enviar mensaje"
         >
           @if (cargando()) {
@@ -503,9 +532,10 @@
 
   <!-- ── Toast Flotante de Notificación Rápida ── -->
   @if (toastMensaje()) {
-    <div class="floating-toast animate-slide-up">
-      <lucide-icon name="check-circle-2" [size]="15"></lucide-icon>
+    <div class="floating-toast" [class.warning]="toastAdvertencia()" role="status" aria-live="polite">
+      <lucide-icon [name]="toastAdvertencia() ? 'alert-circle' : 'check-circle-2'" [size]="17"></lucide-icon>
       <span>{{ toastMensaje() }}</span>
+      <button type="button" (click)="cerrarAviso()" aria-label="Cerrar aviso"><lucide-icon name="x" [size]="16"></lucide-icon></button>
     </div>
   }
 

@@ -81,6 +81,8 @@ import {
   ConciergeBell,
   MessageSquare,
   MessageSquareText,
+  Mic,
+  Square,
   Phone,
   ShieldCheck,
   HelpCircle,
@@ -91,6 +93,8 @@ import {
 } from 'lucide-angular';
 
 export const appIcons = {
+  Mic,
+  Square,
   Ban,
   AlertTriangle,
   Info,
