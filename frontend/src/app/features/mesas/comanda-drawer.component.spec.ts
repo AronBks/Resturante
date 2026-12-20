@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { signal, SimpleChange } from '@angular/core';
+import { Subject } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { SocketService } from '../../core/services/socket.service';
 import { ComandaDrawerComponent } from './comanda-drawer.component';
@@ -46,5 +47,27 @@ describe('ComandaDrawerComponent: solicitud de pago', () => {
     expect(component.getEfectivoSolicitado()).toBeNull();
     component.mesa.pedidos![0].metodoPagoPreferido = null;
     expect(component.getMetodoPagoSolicitado()).toBe('CUENTA');
+  });
+
+  it('espera la comanda antes de abrir el cobro automático', () => {
+    const respuesta = new Subject<any>();
+    spyOn((component as any).http, 'get').and.returnValue(respuesta);
+    spyOn(component, 'cargarAuditoriaMesa');
+    component.isOpen = true;
+    component.autoOpenCobro = true;
+    component.mesa = { id: 1, numero: 'M01', capacidad: 4, estado: 'POR_COBRAR' };
+    component.ngOnChanges({ mesa: new SimpleChange(null, component.mesa, true) });
+    expect(component.showCajaModal()).toBeFalse();
+    expect(component.viewMode()).toBe('DETAIL');
+    respuesta.next({ id: 'pedido-1', detalles: [{ id: 'd1', plato: { nombre: 'Charque' }, precioUnitario: 80, cantidad: 1 }] });
+    expect(component.showCajaModal()).toBeTrue();
+    expect(component.pedidoParaCobro()?.pedidoId).toBe('pedido-1');
+  });
+
+  it('informa si no hay productos en lugar de abrir el catálogo al cobrar', () => {
+    component.mesa = { id: 1, numero: 'M01', capacidad: 4, estado: 'POR_COBRAR' };
+    component.abrirCajaModal();
+    expect(component.viewMode()).toBe('DETAIL');
+    expect(component.errorMessage()).toContain('No hay productos');
   });
 });

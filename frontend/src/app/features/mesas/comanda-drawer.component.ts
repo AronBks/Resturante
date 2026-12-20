@@ -129,6 +129,8 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
   mobileCatalogTab = signal<'CATALOGO' | 'BANDEJA'>('CATALOGO');
   lastSubmittedSummary = signal<any>(null);
   activeSentItems = signal<any[]>([]);
+  cargandoPedido = signal(false);
+  private cargaPedidoVersion = 0;
   tiempoTranscurridoText = signal<string>('En curso');
 
   // Caja
@@ -397,6 +399,8 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
     }
 
     if (changes['mesa'] && this.mesa) {
+      this.cargaPedidoVersion++;
+      this.cargandoPedido.set(false);
       this.errorMessage.set('');
       this.activePedidoId.set(null);
       this.activeMeseroNombre.set((this.mesa as any).meseroAsignado?.nombre || '');
@@ -417,11 +421,7 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
       this.cargarAuditoriaMesa(this.mesa.numero);
 
       if (this.mesa.estado !== 'LIBRE') {
-        this.cargarPedidoActivo();
-      }
-
-      if (this.autoOpenCobro && this.mesa.estado === 'POR_COBRAR' && this.puedeCobrar()) {
-        setTimeout(() => this.abrirCajaModal(), 100);
+        this.cargarPedidoActivo(this.autoOpenCobro && this.mesa.estado === 'POR_COBRAR' && this.puedeCobrar());
       }
     }
   }
@@ -452,10 +452,15 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
     });
   }
 
-  cargarPedidoActivo() {
+  cargarPedidoActivo(abrirCobroAlCargar = false) {
     if (!this.mesa) return;
-    this.http.get<any>(`${this.baseUrl}/pedidos/mesa/${this.mesa.id}`).subscribe({
+    const mesaId = this.mesa.id;
+    const version = ++this.cargaPedidoVersion;
+    this.cargandoPedido.set(true);
+    this.http.get<any>(`${this.baseUrl}/pedidos/mesa/${mesaId}`).subscribe({
       next: (res) => {
+        if (version !== this.cargaPedidoVersion || this.mesa?.id !== mesaId || !this.isOpen) return;
+        this.cargandoPedido.set(false);
         const pedido = res?.data || res;
         if (pedido && pedido.id) {
           this.activePedidoId.set(pedido.id);
@@ -481,6 +486,8 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
           }));
           this.activeSentItems.set(sentItems);
 
+          if (abrirCobroAlCargar) this.abrirCajaModal();
+
           if (pedido.createdAt) {
             this.activePedidoCreatedAt.set(pedido.createdAt);
             const start = new Date(pedido.createdAt).getTime();
@@ -493,9 +500,14 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
           if (this.mesa?.numero) {
             this.cargarAuditoriaMesa(this.mesa.numero);
           }
+        } else if (abrirCobroAlCargar) {
+          this.errorMessage.set('No se encontró una comanda activa para cobrar. Actualiza la mesa e inténtalo de nuevo.');
         }
       },
       error: (err) => {
+        if (version !== this.cargaPedidoVersion || this.mesa?.id !== mesaId || !this.isOpen) return;
+        this.cargandoPedido.set(false);
+        this.errorMessage.set('No se pudo cargar la comanda. Revisa la conexión y vuelve a abrir la mesa.');
         console.error('Error cargando pedido activo', err);
       },
     });
@@ -936,11 +948,16 @@ export class ComandaDrawerComponent implements OnChanges, OnInit, OnDestroy {
     if (!this.mesa) return;
     const sent = this.activeSentItems();
 
-    if (sent.length === 0) {
-      if (this.puedeTomarPedidos()) this.abrirCatalogoAgregar();
-      else this.errorMessage.set('No hay una comanda activa para cobrar.');
+    if (this.cargandoPedido()) {
+      this.errorMessage.set('Espera un momento mientras se carga la comanda.');
       return;
     }
+    if (sent.length === 0) {
+      this.errorMessage.set('No hay productos en la comanda activa para cobrar. Actualiza la mesa e inténtalo de nuevo.');
+      return;
+    }
+
+    this.errorMessage.set('');
 
     const pedidoId = this.activePedidoId() || 'ped-activo';
     const items = sent.map((i) => ({

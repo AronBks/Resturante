@@ -46,6 +46,14 @@
         </div>
       </header>
 
+      @if (errorMessage()) {
+        <div class="catalog-feedback" role="alert">
+          <lucide-icon name="alert-circle" [size]="16"></lucide-icon>
+          <span>{{ errorMessage() }}</span>
+          <button type="button" (click)="errorMessage.set('')" aria-label="Cerrar aviso">×</button>
+        </div>
+      }
+
       <!-- ── ALERTA EN TIEMPO REAL: SOLICITUD DE CUENTA / PAGO EN EFECTIVO O QR ── -->
       @if (esSolicitudPago()) {
         <section class="solicitud-pago-banner animate-fade-in">
