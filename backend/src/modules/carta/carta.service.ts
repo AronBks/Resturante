@@ -3,6 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CartaGateway } from './carta.gateway';
 import { PedidosGateway } from '../pedidos/pedidos.gateway';
 import { AuditoriaService } from '../auditoria/auditoria.service';
+import { imagenCarta } from './imagenes-carta';
 
 @Injectable()
 export class CartaService {
@@ -17,7 +18,7 @@ export class CartaService {
   // ── Categorías ──
 
   async findAllCategorias() {
-    return this.prisma.categoriaPlato.findMany({
+    const categorias = await this.prisma.categoriaPlato.findMany({
       where: { activa: true },
       include: {
         platos: {
@@ -36,6 +37,7 @@ export class CartaService {
       },
       orderBy: { orden: 'asc' },
     });
+    return categorias.map(categoria => ({ ...categoria, platos: categoria.platos.map(plato => ({ ...plato, imagenUrl: imagenCarta(plato.nombre, plato.imagenUrl) })) }));
   }
 
   async createCategoria(data: { nombre: string; descripcion?: string; orden?: number }) {
@@ -69,6 +71,7 @@ export class CartaService {
     const ahoraMinutos = this.minutosDelDia(new Date());
     return platos.map((plato) => ({
       ...plato,
+      imagenUrl: imagenCarta(plato.nombre, plato.imagenUrl),
       disponibleAhora: this.estaDisponibleAhora(
         plato.horaInicio,
         plato.horaFin,
@@ -89,7 +92,7 @@ export class CartaService {
       throw new NotFoundException(`Plato con ID ${id} no encontrado`);
     }
 
-    return plato;
+    return { ...plato, imagenUrl: imagenCarta(plato.nombre, plato.imagenUrl) };
   }
 
   async createPlato(data: {
@@ -411,6 +414,7 @@ export class CartaService {
 
           return {
             ...plato,
+            imagenUrl: imagenCarta(plato.nombre, plato.imagenUrl),
             controlarStock: true,
             disponibleAhora,
             enHorario: porHorario,
