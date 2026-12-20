@@ -67,19 +67,19 @@
       <button class="sidebar-cart-btn" [class.has-active-order]="tienePedidoActivo()" (click)="abrirCarrito()" id="sidebar-btn-cart">
         <div class="sidebar-cart-btn__icon">
           <lucide-icon [name]="tienePedidoActivo() ? 'receipt' : 'utensils'" [size]="20"></lucide-icon>
-          @if (tienePedidoActivo()) {
-            <span class="sidebar-cart-badge live-pulse"></span>
-          } @else if (carritoService.cantidadTotalItems() > 0) {
+          @if (carritoService.cantidadTotalItems() > 0) {
             <span class="sidebar-cart-badge">{{ carritoService.cantidadTotalItems() }}</span>
+          } @else if (tienePedidoActivo()) {
+            <span class="sidebar-cart-badge live-pulse"></span>
           }
         </div>
         <div class="sidebar-cart-btn__info">
-          <span class="lbl">{{ tienePedidoActivo() ? 'Pedido Activo' : 'Mi Pedido' }}</span>
+          <span class="lbl">{{ carritoService.cantidadTotalItems() > 0 ? 'Selección pendiente' : (tienePedidoActivo() ? 'Pedido activo' : 'Mi pedido') }}</span>
           <span class="val">
-            @if (tienePedidoActivo()) {
-              #{{ carritoService.ultimoPedido()?.codigo || 'En Curso' }}
-            } @else if (carritoService.cantidadTotalItems() > 0) {
+            @if (carritoService.cantidadTotalItems() > 0) {
               Bs. {{ carritoService.subtotal() | number:'1.2-2' }}
+            } @else if (tienePedidoActivo()) {
+              #{{ carritoService.ultimoPedido()?.codigo || 'En Curso' }}
             } @else {
               0 platos
             }
@@ -116,17 +116,17 @@
         <button class="desktop-cart-action-btn" [class.has-active-order]="tienePedidoActivo()" (click)="abrirCarrito()" id="btn-desktop-cart-header">
           <div class="cart-icon-wrapper">
             <lucide-icon [name]="tienePedidoActivo() ? 'receipt' : 'utensils'" [size]="18"></lucide-icon>
-            @if (tienePedidoActivo()) {
-              <span class="cart-pill-count live-gold-pulse">En Mesa</span>
-            } @else if (carritoService.cantidadTotalItems() > 0) {
+            @if (carritoService.cantidadTotalItems() > 0) {
               <span class="cart-pill-count">{{ carritoService.cantidadTotalItems() }}</span>
+            } @else if (tienePedidoActivo()) {
+              <span class="cart-pill-count live-gold-pulse">En Mesa</span>
             }
           </div>
-          <span class="cart-btn-text">{{ tienePedidoActivo() ? 'Ver Mi Pedido Activo' : 'Ver Mi Pedido' }}</span>
-          @if (tienePedidoActivo()) {
-            <span class="cart-total-badge">Bs. {{ (carritoService.ultimoPedido()?.total || 0) | number:'1.2-2' }}</span>
-          } @else if (carritoService.cantidadTotalItems() > 0) {
+          <span class="cart-btn-text">{{ carritoService.cantidadTotalItems() > 0 ? 'Revisar selección' : (tienePedidoActivo() ? 'Ver pedido enviado' : 'Ver mi pedido') }}</span>
+          @if (carritoService.cantidadTotalItems() > 0) {
             <span class="cart-total-badge">Bs. {{ carritoService.subtotal() | number:'1.2-2' }}</span>
+          } @else if (tienePedidoActivo()) {
+            <span class="cart-total-badge">Bs. {{ (carritoService.ultimoPedido()?.total || 0) | number:'1.2-2' }}</span>
           }
         </button>
       </div>
@@ -155,10 +155,10 @@
           title="Ver Mi Pedido"
         >
           <lucide-icon [name]="tienePedidoActivo() ? 'receipt' : 'utensils'" [size]="20"></lucide-icon>
-          @if (tienePedidoActivo()) {
-            <span class="header-cart-badge live-pulse"></span>
-          } @else if (carritoService.cantidadTotalItems() > 0) {
+          @if (carritoService.cantidadTotalItems() > 0) {
             <span class="header-cart-badge">{{ carritoService.cantidadTotalItems() }}</span>
+          } @else if (tienePedidoActivo()) {
+            <span class="header-cart-badge live-pulse"></span>
           }
         </button>
       </div>
@@ -444,14 +444,14 @@
   >
     <div class="nav-icon-box">
       <lucide-icon [name]="tienePedidoActivo() ? 'receipt' : 'utensils'" [size]="20"></lucide-icon>
-      @if (tienePedidoActivo()) {
-        <span class="bottom-nav-badge live-pulse" title="Pedido Activo"></span>
-      } @else if (carritoService.cantidadTotalItems() > 0) {
+      @if (carritoService.cantidadTotalItems() > 0) {
         <span class="bottom-nav-badge">{{ carritoService.cantidadTotalItems() }}</span>
+      } @else if (tienePedidoActivo()) {
+        <span class="bottom-nav-badge live-pulse" title="Pedido Activo"></span>
       }
     </div>
     <span class="nav-label">
-      {{ tienePedidoActivo() ? 'Mi Pedido' : (carritoService.cantidadTotalItems() > 0 ? 'Mi Orden' : 'Mi Pedido') }}
+      {{ carritoService.cantidadTotalItems() > 0 ? 'Revisar' : 'Mi pedido' }}
     </span>
   </button>
 
@@ -607,14 +607,14 @@
         <span class="floating-cart-count">{{ carritoService.cantidadTotalItems() }}</span>
       </div>
       <div class="floating-cart-text">
-        <span class="floating-cart-title">Tu Pedido Actual</span>
-        <span class="floating-cart-subtitle">Mesa {{ mesaNumero() }} • Cochabamba Peña</span>
+        <span class="floating-cart-title">Selección pendiente</span>
+        <span class="floating-cart-subtitle">Mesa {{ mesaNumero() }} · Aún no enviada</span>
       </div>
     </div>
     <div class="floating-cart-right">
       <span class="floating-cart-total">Bs. {{ carritoService.subtotal() | number:'1.2-2' }}</span>
       <button class="floating-cart-btn">
-        <span>VER MI PEDIDO</span>
+        <span>REVISAR Y ENVIAR</span>
         <lucide-icon name="arrow-right" [size]="18"></lucide-icon>
       </button>
     </div>

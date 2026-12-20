@@ -49,6 +49,7 @@ export class CarritoService {
   pedidoConfirmado = signal(false);
   ultimoPedido = signal<ResumenPedidoConfirmado | null>(null);
   error = signal<string | null>(null);
+  private stockDuranteEnvio = new Map<string, { platoId: string; stockActual: number | null }>();
 
   // ── Solicitar Atención Presencial (Llamar Mesero) ──
   meseroLlamadoStatus = signal<'idle' | 'calling' | 'success' | 'en_camino' | 'error'>('idle');
@@ -98,18 +99,27 @@ export class CarritoService {
     });
 
     this.socketPublico.onStockActualizado().subscribe((stockEvt) => {
-      this.items.update((currentItems) => {
+      if (this.confirmando()) {
+        this.stockDuranteEnvio.set(stockEvt.platoId, stockEvt);
+        return;
+      }
+      this.ajustarSeleccionPorStock(stockEvt);
+    });
+  }
+
+  private ajustarSeleccionPorStock(stockEvt: { platoId: string; stockActual: number | null }): void {
+    this.items.update((currentItems) => {
         let changed = false;
         const updated = currentItems
           .map((item) => {
             if (item.platoId === stockEvt.platoId && stockEvt.stockActual !== null && stockEvt.stockActual !== undefined) {
               if (stockEvt.stockActual <= 0) {
                 changed = true;
-                this.error.set(`⚠️ El plato "${item.nombre}" se acaba de agotar en cocina y fue retirado del pedido.`);
+                this.error.set(`"${item.nombre}" se agotó y se retiró de tu selección pendiente. Los productos ya enviados no cambian.`);
                 return null;
               } else if (item.cantidad > stockEvt.stockActual) {
                 changed = true;
-                this.error.set(`⚠️ Ajuste de cocina: solo quedan ${stockEvt.stockActual} porciones de "${item.nombre}".`);
+                this.error.set(`Solo quedan ${stockEvt.stockActual} porciones de "${item.nombre}". Ajustamos tu selección pendiente; tu pedido enviado no cambia.`);
                 return { ...item, cantidad: stockEvt.stockActual };
               }
             }
@@ -121,7 +131,6 @@ export class CarritoService {
           this.guardarEnLocalStorage(updated);
         }
         return updated;
-      });
     });
   }
 
@@ -139,6 +148,7 @@ export class CarritoService {
   // ── Operaciones del Carrito ──
 
   agregarPlato(plato: PlatoPublico, variante?: VariantePublica): boolean {
+    if (this.confirmando()) return false;
     if (plato.disponibleAhora === false) {
       this.error.set(`"${plato.nombre}" no está disponible en este horario (${plato.horaInicio || ''} a ${plato.horaFin || 'cierre'}).`);
       return false;
@@ -188,6 +198,7 @@ export class CarritoService {
   }
 
   removerPlato(platoId: string, varianteId?: string): void {
+    if (this.confirmando()) return;
     this.items.update((currentItems) => {
       const index = currentItems.findIndex(
         (item) => item.platoId === platoId && item.varianteId === (varianteId || undefined)
@@ -210,6 +221,7 @@ export class CarritoService {
   }
 
   actualizarCantidad(platoId: string, varianteId: string | undefined, cantidad: number): void {
+    if (this.confirmando()) return;
     if (cantidad <= 0) {
       this.items.update((currentItems) => {
         const updated = currentItems.filter(
@@ -288,6 +300,8 @@ export class CarritoService {
 
       this.http.post(`${this.apiUrl}/publica/confirmar`, payload).subscribe({
         next: (response: any) => {
+          this.stockDuranteEnvio.clear();
+          this.error.set(null);
           const codigo = response?.pedido?.codigo || `TK-${randomNum}`;
 
           const resumen: ResumenPedidoConfirmado = {
@@ -299,7 +313,8 @@ export class CarritoService {
             total: totalSnapshot,
           };
 
-          this.ultimoPedido.set(resumen);
+          // La consulta posterior proporciona el total consolidado del servidor.
+          if (!this.ultimoPedido()) this.ultimoPedido.set(resumen);
           this.pedidoConfirmado.set(true);
           this.items.set([]);
           localStorage.removeItem('tukuypaj_carrito');
@@ -307,22 +322,26 @@ export class CarritoService {
           try {
             localStorage.setItem(
               `tukuypaj_pedido_activo_${mesaNumero}`,
-              JSON.stringify(resumen)
+              JSON.stringify(this.ultimoPedido())
             );
           } catch (e) {
             console.error('Error guardando pedido activo en localStorage:', e);
           }
 
           this.confirmando.set(false);
+          this.consultarPedidoActivoMesa(mesaNumero, true).subscribe();
           subscriber.next(response);
           subscriber.complete();
         },
         error: (err) => {
           this.confirmando.set(false);
+          const cambiosStock = [...this.stockDuranteEnvio.values()];
+          this.stockDuranteEnvio.clear();
           const msg =
             err.error?.message ||
             'Error al enviar el pedido a la cocina. Intenta de nuevo.';
           this.error.set(msg);
+          cambiosStock.forEach((stock) => this.ajustarSeleccionPorStock(stock));
           subscriber.error(err);
         },
       });
@@ -333,7 +352,7 @@ export class CarritoService {
    * Consulta el pedido activo de la mesa en el backend para restaurar el seguimiento
    * incluso después de recargar la página (F5) o cerrar el navegador.
    */
-  consultarPedidoActivoMesa(mesaNumero: string): Observable<any> {
+  consultarPedidoActivoMesa(mesaNumero: string, avisarError = false): Observable<any> {
     const mesaBackend = formatearMesaParaBackend(mesaNumero);
     try {
       localStorage.setItem('tukuypaj_mesa_asignada', mesaBackend);
@@ -348,7 +367,7 @@ export class CarritoService {
         try {
           const parsed = JSON.parse(cached);
           this.ultimoPedido.set(parsed);
-          this.pedidoConfirmado.set(true);
+          if (this.items().length === 0) this.pedidoConfirmado.set(true);
         } catch (e) {}
       }
 
@@ -358,7 +377,7 @@ export class CarritoService {
           const pedidoActivo = res?.data?.pedidoActivo ?? res?.pedidoActivo ?? (res?.id ? res : null);
           if (pedidoActivo) {
             this.ultimoPedido.set(pedidoActivo);
-            this.pedidoConfirmado.set(true);
+            if (this.items().length === 0) this.pedidoConfirmado.set(true);
             try {
               localStorage.setItem(
                 `tukuypaj_pedido_activo_${mesaBackend}`,
@@ -379,6 +398,7 @@ export class CarritoService {
         },
         error: (err) => {
           console.warn('No se pudo sincronizar el pedido activo:', err);
+          if (avisarError) this.error.set('Tu selección se envió, pero no se pudo actualizar el detalle. Vuelve a abrir el pedido para consultar el total.');
           subscriber.next(this.ultimoPedido());
           subscriber.complete();
         },

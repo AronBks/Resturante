@@ -67,9 +67,9 @@ export class MenuDigitalComponent implements OnInit, OnDestroy {
   }
 
   abrirCarrito(): void {
-    if (this.carritoService.ultimoPedido() && !this.carritoService.items().length) {
-      this.carritoService.pedidoConfirmado.set(true);
-    }
+    this.carritoService.pedidoConfirmado.set(
+      !!this.carritoService.ultimoPedido() && this.carritoService.items().length === 0,
+    );
     this.drawerOpen.set(true);
   }
 

@@ -29,6 +29,10 @@
 
     <div class="drawer-body status-body animate-in">
 
+      @if (carritoService.error()) {
+        <div class="error-banner" role="status">{{ carritoService.error() }}</div>
+      }
+
       <!-- Timeline Vertical del Estado del Pedido -->
       <section class="order-timeline">
         @let estado = carritoService.ultimoPedido()?.estado || 'EN_COCINA';
@@ -206,12 +210,15 @@
       <button class="drawer-back-btn" (click)="cerrarDrawer()" aria-label="Volver">
         <lucide-icon name="arrow-left" [size]="20"></lucide-icon>
       </button>
-      <h2 class="drawer-title">Mi Pedido</h2>
+      <h2 class="drawer-title">{{ carritoService.ultimoPedido() ? 'Añadir al pedido' : 'Mi pedido' }}</h2>
       <div class="drawer-header-spacer"></div>
     </header>
 
     <!-- Cuerpo Principal -->
     <div class="drawer-body">
+      @if (carritoService.error()) {
+        <div class="error-banner" role="status">{{ carritoService.error() }}</div>
+      }
       @if (carritoService.items().length === 0) {
         @if (carritoService.ultimoPedido(); as pedidoActivo) {
           <div class="empty-screen active-order-screen">
@@ -309,17 +316,10 @@
     <!-- Pie del Drawer (Resumen de Total + Botón Enviar Pedido a Cocina) -->
     @if (carritoService.items().length > 0) {
       <footer class="drawer-footer">
-        @if (carritoService.error()) {
-          <div class="error-banner">
-            <lucide-icon name="alert-circle" [size]="16"></lucide-icon>
-            <span>{{ carritoService.error() }}</span>
-          </div>
-        }
-
         <div class="summary-total-row">
           <div class="total-label-box">
-            <span class="total-title">Total a Pagar</span>
-            <span class="total-subtitle">Impuestos incluidos</span>
+            <span class="total-title">{{ carritoService.ultimoPedido() ? 'Total de esta selección' : 'Total del pedido' }}</span>
+            <span class="total-subtitle">{{ carritoService.ultimoPedido() ? 'Pendiente de enviar a cocina' : 'Pendiente de confirmar' }}</span>
           </div>
           <strong class="total-amount">Bs. {{ carritoService.totalAcumulado() | number:'1.0-2' }}</strong>
         </div>
@@ -333,7 +333,7 @@
             <span class="loader-spinner"></span>
             <span>ENVIANDO A COCINA...</span>
           } @else {
-            <span>ENVIAR PEDIDO A COCINA</span>
+            <span>{{ carritoService.ultimoPedido() ? 'ENVIAR PRODUCTOS A COCINA' : 'ENVIAR PEDIDO A COCINA' }}</span>
             <lucide-icon name="rocket" [size]="20" class="btn-rocket-icon"></lucide-icon>
           }
         </button>
