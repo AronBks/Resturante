@@ -22,9 +22,15 @@
 .editor-field input, .editor-field textarea, .editor-price-row input { box-sizing: border-box; width: 100%; border: 1px solid #594b3e; border-radius: 8px; background: #15110e; color: #f6efe7; padding: 11px 12px; font: inherit; outline: none; }
 .editor-field textarea { resize: vertical; min-height: 76px; }
 .editor-field input:focus, .editor-field textarea:focus, .editor-price-row input:focus { border-color: #d2ab57; box-shadow: 0 0 0 2px rgba(210,171,87,.2); }
-.editor-price-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #ded2c4; font-size: .85rem; font-weight: 600; }
-.editor-price-row > div { display: flex; align-items: center; width: 150px; gap: 8px; color: #b8a38b; }
-.editor-price-row input { min-width: 0; }
+.editor-prices { gap: 10px; }
+.editor-prices .editor-section-title { margin-bottom: 6px; }
+.editor-price-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 12px; border: 1px solid #3c3027; border-radius: 10px; background: #1b1612; color: #e8ddd0; font-size: .85rem; font-weight: 600; }
+.editor-price-row > span { min-width: 0; overflow-wrap: anywhere; }
+.editor-price-row .editor-price-input { display: flex; align-items: center; flex: 0 0 150px; overflow: hidden; border: 1px solid #594b3e; border-radius: 8px; background: #15110e; color: #d8bd7a; transition: border-color .15s, box-shadow .15s; }
+.editor-price-input:focus-within { border-color: #d2ab57; box-shadow: 0 0 0 2px rgba(210,171,87,.2); }
+.editor-price-input > span { padding-left: 12px; font-weight: 700; }
+.editor-price-row input { min-width: 0; min-height: 44px; border: 0; background: transparent; text-align: right; font-variant-numeric: tabular-nums; }
+.editor-price-row input:focus { box-shadow: none; }
 .editor-error { border: 1px solid #a64a46; background: #3b201e; color: #ffd3ce; padding: 11px 13px; border-radius: 8px; font-size: .83rem; }
 .editor-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 28px max(18px, env(safe-area-inset-bottom)); border-top: 1px solid #3c3027; background: #191510; }
 .editor-footer button { min-height: 44px; padding: 0 20px; border-radius: 9px; font-weight: 700; cursor: pointer; }
@@ -37,6 +43,8 @@
   .editor-header { padding: 20px 18px 16px; }
   .editor-body { padding: 16px 18px; }
   .editor-section { padding: 15px; }
+  .editor-price-row .editor-price-input { flex-basis: 125px; }
+  .editor-price-row { gap: 10px; padding: 9px; }
   .editor-footer { padding-left: 18px; padding-right: 18px; }
   .editor-footer button { flex: 1; }
 }

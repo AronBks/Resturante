@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { EMPTY } from 'rxjs';
-import { CartaComponent, PlatoAdmin } from './carta.component';
+import { CartaComponent, PlatoAdmin, interpretarPrecioCarta } from './carta.component';
 import { AuthService } from '../../core/services/auth.service';
 import { SocketService } from '../../core/services/socket.service';
 import { UploadLocalService } from '../../core/services/upload-local.service';
@@ -39,6 +39,26 @@ describe('Carta de mesero', () => {
   it('no cuenta como stock bajo un producto desactivado', () => {
     expect(component.isItemBajoStock({ ...plato, disponible: false, controlarStock: true, stockActual: 1 })).toBeFalse();
     expect(component.isItemBajoStock({ ...plato, controlarStock: true, stockActual: 1 })).toBeTrue();
+  });
+
+  it('acepta precios con coma o punto y rechaza importes incompletos o inválidos', () => {
+    expect(interpretarPrecioCarta('15,50')).toBe(15.5);
+    expect(interpretarPrecioCarta('15.50')).toBe(15.5);
+    for (const valor of ['', '0', '-1', '15,', '1.234', '1,2.3']) {
+      expect(interpretarPrecioCarta(valor)).withContext(valor).toBeNull();
+    }
+  });
+
+  it('guarda los precios editados sin perder los centavos', () => {
+    const producto = { ...plato, variantes: [{ id: 'v', nombre: 'Jarra', precio: 15, disponible: true }] };
+    component.activarEdicionRapida(producto, new Event('click'));
+    component.editingVariantes()[0].precioTexto = '15,50';
+    spyOn(component, 'cargarCarta');
+    component.guardarEdicion(producto, new Event('click'));
+    const req = TestBed.inject(HttpTestingController).expectOne('http://localhost:3000/api/carta/platos/1/datos-precios');
+    expect(req.request.body.precioVenta).toBe(15.5);
+    expect(req.request.body.variantes).toEqual([{ id: 'v', precio: 15.5 }]);
+    req.flush({});
   });
 
   it('autoriza la gestión de stock únicamente a cocina y administración', () => {

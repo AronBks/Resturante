@@ -17,6 +17,12 @@ interface Variante {
   disponible: boolean;
 }
 
+export function interpretarPrecioCarta(texto: string): number | null {
+  if (!/^(?:\d{1,8}(?:[.,]\d{1,2})?|[.,]\d{1,2})$/.test(texto)) return null;
+  const precio = Number(texto.replace(',', '.'));
+  return Number.isFinite(precio) && precio > 0 && precio <= 99999999.99 ? precio : null;
+}
+
 export interface PlatoAdmin {
   id: string;
   nombre: string;
@@ -1016,10 +1022,10 @@ interface Categoria {
                 <label class="editor-field"><span>Nombre <b>*</b></span><input type="text" maxlength="120" [(ngModel)]="editingNombre" placeholder="Nombre del plato o bebida" /></label>
                 <label class="editor-field"><span>Descripción</span><textarea rows="3" maxlength="500" [(ngModel)]="editingDescripcion" placeholder="Ingredientes o detalles del producto"></textarea></label>
               </div>
-              <div class="editor-section"><div class="editor-section-title"><strong>Precios de venta</strong><span>Ingresa los importes en bolivianos.</span></div>
+              <div class="editor-section editor-prices"><div class="editor-section-title"><strong>Precios de venta</strong><span>Ingresa un precio mayor a cero. Puedes usar coma o punto para los centavos.</span></div>
                 @if (editingVariantes().length) {
-                  @for (v of editingVariantes(); track v.id) { <label class="editor-price-row"><span>{{ v.nombre }}</span><div><span>Bs.</span><input type="number" min="0.01" step="0.01" [(ngModel)]="v.precio" [attr.aria-label]="'Precio de ' + v.nombre" /></div></label> }
-                } @else { <label class="editor-price-row"><span>Precio del producto</span><div><span>Bs.</span><input type="number" min="0.01" step="0.01" [(ngModel)]="editingSinglePrecio" aria-label="Precio del producto" /></div></label> }
+                  @for (v of editingVariantes(); track v.id) { <label class="editor-price-row"><span>{{ v.nombre }}</span><div class="editor-price-input"><span>Bs.</span><input type="text" inputmode="decimal" autocomplete="off" maxlength="11" [(ngModel)]="v.precioTexto" [attr.aria-label]="'Precio de ' + v.nombre + ' en bolivianos'" placeholder="0,00" /></div></label> }
+                } @else { <label class="editor-price-row"><span>Precio del producto</span><div class="editor-price-input"><span>Bs.</span><input type="text" inputmode="decimal" autocomplete="off" maxlength="11" [(ngModel)]="editingSinglePrecioTexto" aria-label="Precio del producto en bolivianos" placeholder="0,00" /></div></label> }
               </div>
               @if (errorEdicion()) { <div class="editor-error" role="alert">{{ errorEdicion() }}</div> }
             </div>
@@ -3766,8 +3772,8 @@ export class CartaComponent implements OnInit, OnDestroy {
   editingPlato = signal<PlatoAdmin | null>(null);
   guardandoEdicion = signal(false);
   errorEdicion = signal('');
-  editingVariantes = signal<Variante[]>([]);
-  editingSinglePrecio = 0;
+  editingVariantes = signal<(Variante & { precioTexto: string })[]>([]);
+  editingSinglePrecioTexto = '';
   editingNombre = '';
   editingDescripcion = '';
 
@@ -4175,10 +4181,10 @@ export class CartaComponent implements OnInit, OnDestroy {
     this.editingDescripcion = plato.descripcion || '';
     if (plato.variantes && plato.variantes.length > 0) {
       this.editingVariantes.set(
-        plato.variantes.map((v: any) => ({ ...v, precio: Number(v.precio) }))
+        plato.variantes.map((v: any) => ({ ...v, precio: Number(v.precio), precioTexto: String(v.precio) }))
       );
     } else {
-      this.editingSinglePrecio = Number(plato.precioVenta);
+      this.editingSinglePrecioTexto = String(plato.precioVenta ?? '');
     }
   }
 
@@ -4195,12 +4201,14 @@ export class CartaComponent implements OnInit, OnDestroy {
     event.stopPropagation();
     if (!plato || this.guardandoEdicion()) return;
     const nombre = this.editingNombre.trim();
-    const variantes = this.editingVariantes().map(v => ({ id: v.id, precio: Number(v.precio) }));
-    const precioVenta = variantes.length ? Math.min(...variantes.map(v => v.precio)) : Number(this.editingSinglePrecio);
+    const preciosVariantes = this.editingVariantes().map(v => ({ id: v.id, precio: interpretarPrecioCarta(v.precioTexto) }));
     if (!nombre) { this.errorEdicion.set('Ingresa el nombre del producto.'); return; }
-    if (!Number.isFinite(precioVenta) || precioVenta <= 0 || variantes.some(v => !Number.isFinite(v.precio) || v.precio <= 0)) {
-      this.errorEdicion.set('Ingresa precios válidos mayores a Bs. 0.'); return;
+    const precioUnico = preciosVariantes.length ? null : interpretarPrecioCarta(this.editingSinglePrecioTexto);
+    if (preciosVariantes.some(v => v.precio === null) || (!preciosVariantes.length && precioUnico === null)) {
+      this.errorEdicion.set('Ingresa precios mayores a Bs. 0, con hasta dos decimales. Usa coma o punto.'); return;
     }
+    const variantes = preciosVariantes.map(v => ({ id: v.id, precio: v.precio! }));
+    const precioVenta = variantes.length ? Math.min(...variantes.map(v => v.precio)) : precioUnico!;
     this.errorEdicion.set('');
     this.guardandoEdicion.set(true);
     this.http.put(`${this.baseUrl}/carta/platos/${plato.id}/datos-precios`, {
