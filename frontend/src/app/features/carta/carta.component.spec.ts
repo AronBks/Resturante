@@ -36,6 +36,25 @@ describe('Carta de mesero', () => {
     expect(component.isItemAgotado({ ...plato, disponible: false, stockActual: 5 })).toBeTrue();
   });
 
+  it('describe existencias sin confundir cantidad desconocida con cero', () => {
+    expect(component.textoStockMesero({ ...plato, controlarStock: false, stockActual: null })).toBe('Cantidad no controlada');
+    expect(component.textoStockMesero({ ...plato, controlarStock: true, stockActual: null })).toBe('Cantidad sin registrar');
+    expect(component.textoStockMesero({ ...plato, controlarStock: true, stockActual: 0 })).toBe('Sin existencias');
+    expect(component.textoStockMesero({ ...plato, controlarStock: true, stockActual: 1 })).toBe('Queda 1 unidad');
+    expect(component.textoStockMesero({ ...plato, controlarStock: true, stockActual: 8 })).toBe('En existencia: 8 unidades');
+    expect(component.tienePocoStockMesero({ ...plato, controlarStock: true, stockActual: 1, stockMinimo: 0 })).toBeFalse();
+  });
+
+  it('actualiza stock sin inventar cambios de configuración ausentes del evento', () => {
+    component.categorias.set([{ id: 1, nombre: 'Platos', platos: [{ ...plato, controlarStock: false, stockActual: null, stockMinimo: 2 }] }]);
+    component.actualizarPlatoStockLocal('1', 4);
+    const actualizado = component.categorias()[0].platos[0];
+    expect(actualizado.stockActual).toBe(4);
+    expect(actualizado.controlarStock).toBeFalse();
+    expect(actualizado.disponible).toBeTrue();
+    expect(actualizado.stockMinimo).toBe(2);
+  });
+
   it('no cuenta como stock bajo un producto desactivado', () => {
     expect(component.isItemBajoStock({ ...plato, disponible: false, controlarStock: true, stockActual: 1 })).toBeFalse();
     expect(component.isItemBajoStock({ ...plato, controlarStock: true, stockActual: 1 })).toBeTrue();

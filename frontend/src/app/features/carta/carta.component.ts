@@ -35,6 +35,8 @@ export interface PlatoAdmin {
   stockActual?: number | null;
   controlarStock?: boolean;
   stockMinimo?: number;
+  horaInicio?: string | null;
+  horaFin?: string | null;
   variantes?: Variante[];
 }
 
@@ -56,12 +58,14 @@ interface Categoria {
         <header class="waiter-menu__header">
           <span class="waiter-menu__eyebrow">CARTA DEL RESTAURANTE</span>
           <h1>La carta, a mano</h1>
-          <p>Consulta precios y disponibilidad antes de tomar un pedido.</p>
+          <p>Consulta precios, horarios y existencias antes de tomar un pedido.</p>
           <div class="waiter-menu__summary" *ngIf="estadoCarta() === 'listo'">
             <span><i></i> {{ platosDisponiblesMesero() }} disponibles</span>
             <span>{{ totalPlatos() }} productos</span>
+            @if (productosPocasUnidadesMesero() > 0) { <span class="waiter-summary-low">{{ productosPocasUnidadesMesero() }} con pocas unidades</span> }
             <button type="button" (click)="cargarCarta()" aria-label="Actualizar carta"><lucide-icon name="refresh-cw" [size]="15"></lucide-icon> Actualizar</button>
           </div>
+          @if (estadoCarta() === 'listo') { <p class="waiter-menu__updated">Última actualización: {{ ultimaActualizacion() }}</p> }
         </header>
         <div class="waiter-search">
           <lucide-icon name="search" [size]="18"></lucide-icon>
@@ -91,9 +95,16 @@ interface Categoria {
                         <div class="waiter-dish__top"><span class="waiter-dish__status" [class.available]="estadoPlatoMesero(plato) === 'Disponible'"><i></i>{{ estadoPlatoMesero(plato) }}</span></div>
                         <h3>{{ plato.nombre }}</h3>
                         @if (plato.descripcion) { <p>{{ plato.descripcion }}</p> }
+                        <div class="waiter-stock" [class.waiter-stock--neutral]="!plato.controlarStock || plato.stockActual == null" [class.waiter-stock--low]="tienePocoStockMesero(plato)" [class.waiter-stock--empty]="plato.controlarStock && plato.stockActual === 0">
+                          <lucide-icon name="info" [size]="14"></lucide-icon>
+                          <span>{{ textoStockMesero(plato) }}</span>
+                        </div>
+                        @if (estadoPlatoMesero(plato) === 'Fuera de horario' && plato.horaInicio) {
+                          <div class="waiter-hours">Horario: {{ plato.horaInicio }}{{ plato.horaFin ? ' – ' + plato.horaFin : ' en adelante' }}</div>
+                        }
                         <div class="waiter-dish__price">{{ plato.variantes?.length ? 'Desde ' : '' }}Bs. {{ getMinPrecio(plato) | number:'1.2-2' }}</div>
                         @if (plato.variantes?.length) {
-                          <details class="waiter-variants"><summary>Ver porciones y precios</summary><div>@for (v of plato.variantes; track v.id) { <div class="waiter-variant"><span>{{ v.nombre }} <small *ngIf="!v.disponible">· No disponible</small></span><strong>Bs. {{ v.precio | number:'1.2-2' }}</strong></div> }</div></details>
+                          <details class="waiter-variants"><summary>Ver opciones y precios</summary><div>@if (plato.controlarStock) { <p class="waiter-variants__note">La cantidad indicada es para el producto completo.</p> } @for (v of plato.variantes; track v.id) { <div class="waiter-variant"><span>{{ v.nombre }} <small *ngIf="!v.disponible">· No disponible</small></span><strong>Bs. {{ v.precio | number:'1.2-2' }}</strong></div> }</div></details>
                         }
                       </div>
                     </article>
@@ -3789,6 +3800,16 @@ export class CartaComponent implements OnInit, OnDestroy {
   estadoCarta = signal<'cargando' | 'listo' | 'error'>('cargando');
   totalFiltradoMesero = computed(() => this.filteredCategorias().reduce((total, categoria) => total + categoria.platos.length, 0));
   platosDisponiblesMesero = computed(() => this.categorias().reduce((total, categoria) => total + categoria.platos.filter((plato) => this.estadoPlatoMesero(plato) === 'Disponible').length, 0));
+  productosPocasUnidadesMesero = computed(() => this.categorias().reduce((total, categoria) => total + categoria.platos.filter((plato) => this.tienePocoStockMesero(plato) && this.estadoPlatoMesero(plato) === 'Disponible').length, 0));
+  tienePocoStockMesero(plato: PlatoAdmin): boolean {
+    return !!plato.controlarStock && typeof plato.stockActual === 'number' && plato.stockActual > 0 && plato.stockActual <= (plato.stockMinimo ?? 3);
+  }
+  textoStockMesero(plato: PlatoAdmin): string {
+    if (!plato.controlarStock) return 'Cantidad no controlada';
+    if (typeof plato.stockActual !== 'number') return 'Cantidad sin registrar';
+    if (plato.stockActual <= 0) return 'Sin existencias';
+    return `${this.tienePocoStockMesero(plato) ? (plato.stockActual === 1 ? 'Queda' : 'Quedan') : 'En existencia:'} ${plato.stockActual} ${plato.stockActual === 1 ? 'unidad' : 'unidades'}`;
+  }
   estadoPlatoMesero(plato: PlatoAdmin): string {
     if (!plato.disponible) return 'No disponible';
     if (plato.controlarStock && (plato.stockActual == null || plato.stockActual <= 0)) return 'Agotado';
@@ -3932,9 +3953,10 @@ export class CartaComponent implements OnInit, OnDestroy {
         if (data && data.platoId) {
           this.actualizarPlatoStockLocal(
             data.platoId,
-            data.stockActual ?? data.nuevoStock,
+            data.stockActual !== undefined ? data.stockActual : data.nuevoStock,
             data.disponible,
-            data.controlarStock ?? true,
+            data.controlarStock,
+            data.stockMinimo,
           );
         }
       });
@@ -4034,9 +4056,10 @@ export class CartaComponent implements OnInit, OnDestroy {
 
   actualizarPlatoStockLocal(
     platoId: string,
-    stockActual: number | null,
-    disponible: boolean,
-    controlarStock = true,
+    stockActual: number | null | undefined,
+    disponible?: boolean,
+    controlarStock?: boolean,
+    stockMinimo?: number,
   ) {
     const cats = this.categorias();
     const updated = cats.map((c) => ({
@@ -4045,15 +4068,17 @@ export class CartaComponent implements OnInit, OnDestroy {
         if (p.id === platoId) {
           return {
             ...p,
-            stockActual: stockActual,
-            disponible: disponible,
-            controlarStock,
+            stockActual: stockActual === undefined ? p.stockActual : stockActual,
+            disponible: disponible ?? p.disponible,
+            controlarStock: controlarStock ?? p.controlarStock,
+            stockMinimo: stockMinimo ?? p.stockMinimo,
           };
         }
         return p;
       }),
     }));
     this.categorias.set(updated);
+    this.ultimaActualizacion.set('HOY ' + new Date().toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' }));
   }
 
   abrirModalApertura() {
